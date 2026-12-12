@@ -32,8 +32,14 @@ src/flightwatch/
   alerts.py          ntfy sending, delivery, quiet-hours summary (no Qt)
   autostart.py       start with system: Windows/macOS/Linux in one module
   debug.py           hidden --debug-check: one check against a fake response
-  ui/                windows, widgets, styles (one file per screen); tray.py
-  resources/         icons, qss theme
+  airports.py        bundled IATA list + autocomplete search (no Qt)
+  datepairs.py       date pair validation and generation (no Qt)
+  summary.py         read models + formatting for the screens (no Qt)
+  ui/                one file per screen (dashboard, watch_detail, watch_dialog,
+                     alerts_view, settings_view, wizard, sidebar, main_window),
+                     plus theme.py, icons.py, widgets.py, store.py, tasks.py, tray.py
+  resources/         theme.qss (@tokens filled by ui/theme.py), airports.json
+scripts/             build_airports.py (regenerates resources/airports.json)
 tests/
 .github/workflows/
 
@@ -46,6 +52,11 @@ tests/
   the monthly budget before it is sent.
 - All prices are stored as integers in the user's chosen currency.
 - Store user data in platformdirs.user_data_dir("FlightWatch").
+- UI colours come from the palettes in ui/theme.py; widgets pick variants with
+  dynamic properties (variant, role, tone), never inline colours.
+- To look at the UI without opening windows: render offscreen with
+  QT_QPA_PLATFORM=offscreen and QT_QPA_FONTDIR=C:/Windows/Fonts (else no text),
+  then widget.grab().save(...).
 - After each change: run `ruff check .`, `ruff format .`, `pytest`. Fix
   failures before saying a task is done.
 - Keep README.md up to date when features or setup steps change.
