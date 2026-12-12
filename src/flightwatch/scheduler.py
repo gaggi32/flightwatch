@@ -286,6 +286,7 @@ def run_pairs(
     *,
     quiet: bool = False,
     clock: Callable[[], datetime] = local_now,
+    hl: str = "en",
 ) -> list[checker.CheckReport]:
     """Run one check per pair id, in order. Stops early when the rest cannot succeed.
 
@@ -301,7 +302,7 @@ def run_pairs(
         if pair_id not in targets:
             continue
         watch, pair = targets[pair_id]
-        report = checker.run_check(conn, client, budget, watch, pair, clock(), quiet=quiet)
+        report = checker.run_check(conn, client, budget, watch, pair, clock(), quiet=quiet, hl=hl)
         reports.append(report)
         if report.error_kind in STOP_BATCH:
             break

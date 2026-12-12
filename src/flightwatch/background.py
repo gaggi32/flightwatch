@@ -72,7 +72,7 @@ def run_job(
             client = client_factory(ledger)
             try:
                 outcome.reports = scheduler.run_pairs(
-                    conn, client, ledger, pair_ids, quiet=quiet, clock=clock
+                    conn, client, ledger, pair_ids, quiet=quiet, clock=clock, hl=settings.language
                 )
             finally:
                 close = getattr(client, "close", None)

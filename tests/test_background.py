@@ -40,8 +40,10 @@ class Client:
         self.price = price
         self.error = error
         self.closed = False
+        self.queries: list[SearchQuery] = []
 
     def search(self, query: SearchQuery, *, watch_id: int | None = None) -> SearchResult:
+        self.queries.append(query)
         if self.budget.reserve(watch_id) is None:
             raise SerpApiError(ErrorKind.BUDGET_EXHAUSTED, "budget used up")
         if self.error is not None:
@@ -164,6 +166,15 @@ def test_run_pairs_stops_after_an_invalid_key_and_skips_unknown_ids(db_path: Pat
     reports = scheduler.run_pairs(conn, client, ledger, [999, *pair_ids(db_path)], clock=Clock())
     assert len(reports) == 1
     assert reports[0].error_kind == ErrorKind.INVALID_KEY
+    conn.close()
+
+
+def test_run_pairs_searches_in_the_settings_language(db_path: Path) -> None:
+    conn = db.connect(db_path)
+    ledger = scheduler.BudgetLedger(conn, 240, 1, Clock())
+    client = Client(ledger)
+    scheduler.run_pairs(conn, client, ledger, pair_ids(db_path), clock=Clock(), hl="de")
+    assert client.queries and {q.hl for q in client.queries} == {"de"}
     conn.close()
 
 

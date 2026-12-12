@@ -265,6 +265,7 @@ def run_check(
     now: datetime,
     *,
     quiet: bool = False,
+    hl: str = "en",
 ) -> CheckReport:
     """Run one search for one date pair, store it, and store the alerts that fire.
 
@@ -279,7 +280,7 @@ def run_check(
     result: SearchResult | None = None
     error: SerpApiError | None = None
     try:
-        result = client.search(query_for(watch, pair), watch_id=watch.id)
+        result = client.search(query_for(watch, pair, hl=hl), watch_id=watch.id)
     except SerpApiError as exc:
         if exc.kind == ErrorKind.BUDGET_EXHAUSTED:
             return CheckReport(check=None, error_kind=exc.kind, error=exc.message)
