@@ -58,6 +58,10 @@ def setup_logging() -> None:
         reconfigure = getattr(stream, "reconfigure", None)
         if callable(reconfigure):
             reconfigure(errors="replace")
+    # httpx logs every request URL at INFO, and SerpApi URLs carry the API key:
+    # keep it (and httpcore's DEBUG chatter) out of the log file.
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
     root = logging.getLogger()
     if root.handlers:
         return

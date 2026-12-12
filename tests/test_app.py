@@ -1,5 +1,6 @@
 """The app wiring: window, tray (absent offscreen) and runner start and quit cleanly."""
 
+import logging
 from pathlib import Path
 
 import pytest
@@ -46,3 +47,15 @@ def test_pause_is_saved(controller: app_module.Controller, monkeypatch: pytest.M
     controller.runner.set_paused(True)
     assert saved == [True]
     controller.runner.shutdown()
+
+
+def test_logging_never_records_request_urls_with_the_key(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import httpx
+
+    app_module.setup_logging()
+    client = httpx.Client(transport=httpx.MockTransport(lambda _request: httpx.Response(200)))
+    with caplog.at_level(logging.INFO):
+        client.get("https://serpapi.com/search.json", params={"api_key": "secret-not-real"})
+    assert "secret-not-real" not in caplog.text
