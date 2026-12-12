@@ -153,8 +153,12 @@ def apply(app: QApplication, name: str) -> Palette:
     """Switch the whole app to the dark or light theme."""
     global _current
     _current = palette_for(name)
-    app.setStyle("Fusion")  # the same base look everywhere; QSS does the rest
-    app.setFont(app_font())
+    # Style and font never change between themes, and setting them again
+    # re-polishes every widget: only on the first call (switching stays quick).
+    if app.property("flightwatchStyled") is not True:
+        app.setStyle("Fusion")  # the same base look everywhere; QSS does the rest
+        app.setFont(app_font())
+        app.setProperty("flightwatchStyled", True)
     qpal = QPalette()
     p = _current
     for role, colour in (
