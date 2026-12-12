@@ -162,11 +162,31 @@ class ChecksModel(QAbstractTableModel):
 # --- chart --------------------------------------------------------------------------
 
 
+DAY = 86_400
+
+
+class DayAxis(pg.DateAxisItem):
+    """Date axis whose day ticks read "6 Dec" instead of a bare "06"."""
+
+    def tickStrings(self, values: list[float], scale: float, spacing: float) -> list[str]:
+        if not DAY <= spacing < 28 * DAY:
+            return list(super().tickStrings(values, scale, spacing))
+        out = []
+        for value in values:
+            try:
+                day = datetime.fromtimestamp(value)
+            except (OverflowError, OSError, ValueError):
+                out.append("")
+                continue
+            out.append(f"{day.day} {day:%b}")
+        return out
+
+
 class PriceChart(pg.PlotWidget):
     """Price history with target line, typical band and a hover tooltip."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent=parent, axisItems={"bottom": pg.DateAxisItem(orientation="bottom")})
+        super().__init__(parent=parent, axisItems={"bottom": DayAxis(orientation="bottom")})
         self.setMinimumHeight(300)
         self.setMenuEnabled(False)
         self.hideButtons()
@@ -565,7 +585,9 @@ class WatchDetailPage(QWidget):
             else "Paused"
             if not watch.enabled or self.store.settings.paused
             else "–",
-            f"Last check {summary.ago_text(s.last_checked, now)}",
+            f"Last check {summary.ago_text(s.last_checked, now)}"
+            if s.last_checked
+            else "Not checked yet",
         )
 
         # pair selector

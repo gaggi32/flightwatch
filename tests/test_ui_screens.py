@@ -468,6 +468,16 @@ def test_wizard_skip_and_close_never_nag_again(qtbot: QtBot, ui_store: Any) -> N
     assert blocker.args[0].first_run_done
 
 
+def test_wizard_back_from_an_empty_key_page_can_go_on(qtbot: QtBot, ui_store: Any) -> None:
+    wiz = FirstRunWizard(ui_store)
+    qtbot.addWidget(wiz)
+    wiz.next_button.click()  # welcome -> key, Continue disabled without a key
+    assert not wiz.next_button.isEnabled()
+    wiz.back_button.click()
+    assert wiz.stack.currentIndex() == 0
+    assert wiz.next_button.isEnabled()  # "Get started" works again
+
+
 def test_suggested_topic_is_valid() -> None:
     from flightwatch import alerts
 
@@ -557,3 +567,11 @@ def test_no_refresh_after_close(qtbot: QtBot, ui_store: Any) -> None:
     window.refresh()  # must not touch the closed database
     ui_store.closed = False  # let the fixture close it again harmlessly
     ui_store.conn = db.connect(":memory:")
+
+
+def test_chart_day_ticks_name_the_month(qapp: QApplication) -> None:
+    from flightwatch.ui.watch_detail import DAY, DayAxis
+
+    axis = DayAxis(orientation="bottom")
+    noon = datetime(2026, 12, 6, 12, 0).timestamp()
+    assert axis.tickStrings([noon], 1.0, DAY) == ["6 Dec"]

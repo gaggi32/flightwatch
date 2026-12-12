@@ -238,6 +238,7 @@ class FirstRunWizard(QDialog):
         self.next_button.setText(["Get started", "Continue", "Continue", "Finish"][index])
         self.next_button.setProperty("variant", "ghost" if index == 3 else "primary")
         theme.repolish(self.next_button)
+        self.next_button.setEnabled(True)  # the key page disables it until a key is typed
         if index == 1:
             self._key_changed()
             self.key_edit.setFocus()

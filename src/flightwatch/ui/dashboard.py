@@ -171,9 +171,7 @@ class WatchCard(Card):
         elif s.next_check is None:
             text = "Next check: not scheduled"
         else:
-            text = (
-                f"Next check {summary.countdown_text(s.next_check, now).replace('Due now', 'now')}"
-            )
+            text = f"Next check {summary.countdown_text(s.next_check, now).lower()}"
         self.next_check.setText(text)
 
     def _open_google(self) -> None:

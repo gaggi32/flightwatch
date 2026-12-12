@@ -197,9 +197,7 @@ class MainWindow(QMainWindow):
                 self.sidebar.set_status("Nothing scheduled", "")
             else:
                 text = summary.countdown_text(nxt, now)
-                self.sidebar.set_status(
-                    "Next check now" if text == "Due now" else f"Next check {text}", "good"
-                )
+                self.sidebar.set_status(f"Next check {text.lower()}", "good")
 
     def apply_theme(self) -> None:
         self.sidebar.apply_theme()
