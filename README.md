@@ -6,8 +6,8 @@ PC and phone when a price is worth booking. Prices come from
 [SerpApi](https://serpapi.com/google-flights-api); phone alerts go through
 [ntfy](https://ntfy.sh).
 
-> Status: early development. All screens work from source; packaged
-> downloads come later. See [docs/SPEC.md](docs/SPEC.md) for the full plan.
+> Status: early development. See [docs/SPEC.md](docs/SPEC.md) for the full
+> plan.
 
 ## Features
 - Watches with several departure and destination airports and as many date
@@ -46,6 +46,25 @@ and subscribe to a topic, then enter the same topic in Settings (the wizard
 suggests a random one). Anyone who knows a topic name can read it, so keep it
 hard to guess. "Send test to phone" checks the setup.
 
+## Download
+Get the zip for your system from the
+[Releases](../../releases) page: `FlightWatch-<version>-windows.zip`,
+`-macos.zip` (Apple Silicon) or `-linux.zip`. Each has a `.sha256` file to
+check the download. Unpack it anywhere and start FlightWatch; there is no
+installer.
+
+The builds are not code-signed, so your system warns the first time:
+- **Windows**: SmartScreen says "Windows protected your PC". Click
+  **More info**, then **Run anyway**.
+- **macOS**: Gatekeeper says the app "cannot be opened" or is "damaged".
+  Move FlightWatch.app to Applications, then open **System Settings >
+  Privacy & Security** and click **Open Anyway** (or right-click the app >
+  Open). If it still says "damaged", run
+  `xattr -dr com.apple.quarantine /Applications/FlightWatch.app` in Terminal.
+- **Linux**: run `FlightWatch/FlightWatch` from the unpacked folder. It needs
+  the usual Qt desktop libraries (`libxcb-cursor0`, `libegl1`), which most
+  desktops already have.
+
 ## Run from source
 Requires Python 3.12.
 
@@ -68,6 +87,9 @@ mypy
 pytest
 ```
 
+Set `FLIGHTWATCH_DATA_DIR` to an empty folder to run the app with a scratch
+settings file and database instead of your own.
+
 To try alerts without spending a SerpApi search, run the hidden debug check:
 
 ```sh
@@ -85,6 +107,12 @@ fails the test.
 
 CI runs the same checks on Linux, Windows and macOS for every push and pull
 request.
+
+## Build from source
+`pip install -e ".[build]"`, then `pyinstaller flightwatch.spec --noconfirm`
+builds the app into `dist/`. Publishing a GitHub release builds and attaches
+the zips for all three systems; see [CONTRIBUTING.md](CONTRIBUTING.md) for
+local builds and the release steps.
 
 ## Airport data
 The airport list in `src/flightwatch/resources/airports.json` comes from
