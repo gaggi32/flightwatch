@@ -73,7 +73,8 @@ def test_cycle_bounds_across_dst() -> None:
     start, end = cycle_bounds(datetime(2027, 3, 20, 12, tzinfo=zurich), 1)
     assert start == datetime(2027, 3, 1, tzinfo=zurich)
     assert end == datetime(2027, 4, 1, tzinfo=zurich)
-    assert end - start == timedelta(days=31) - timedelta(hours=1)
+    # Same-zone subtraction in Python is wall-clock time; compare real elapsed time.
+    assert end.astimezone(UTC) - start.astimezone(UTC) == timedelta(days=31) - timedelta(hours=1)
 
 
 def test_cycle_bounds_need_aware_time() -> None:
