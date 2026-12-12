@@ -1,10 +1,11 @@
 """Check scheduling: budget and interval maths plus the QTimer loop (SPEC 4).
 
-The maths and the budget ledger in this module are free of Qt so they can be
-unit tested; the QTimer loop that drives them comes in session 3 and is kept
-separate. All datetimes are timezone-aware; the billing cycle and quiet hours
-are computed in the timezone of the ``now`` that is passed in (the user's
-local time in the app).
+Everything in this module is free of Qt so it can be unit tested: the
+maths, the budget ledger, ``plan`` (what one timer tick should do) and
+``run_pairs`` (the checks one worker runs). The QTimer loop and QThreadPool
+workers that drive them live in ``background.py``. All datetimes are
+timezone-aware; the billing cycle and quiet hours are computed in the
+timezone of the ``now`` that is passed in (the user's local time in the app).
 """
 
 from __future__ import annotations
@@ -15,7 +16,8 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 
-from flightwatch import db
+from flightwatch import checker, db
+from flightwatch.serpapi_client import ErrorKind
 
 DEFAULT_MIN_INTERVAL = timedelta(minutes=30)
 QUOTA_WARNING_FRACTION = 0.10  # SPEC 5.6: warn when less than 10 % of the budget is left
@@ -217,3 +219,90 @@ class BudgetLedger:
 
     def release(self, token: int) -> None:
         db.delete_search(self._conn, token)
+
+
+# --- one tick of the loop ----------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Plan:
+    """What one timer tick decided. ``due`` are date pair ids to check now."""
+
+    due: list[int]
+    interval: timedelta | None
+    next_check: datetime | None
+    budget: BudgetStatus
+    active_pairs: int
+
+
+def plan(
+    conn: sqlite3.Connection,
+    ledger: BudgetLedger,
+    now: datetime,
+    min_interval: timedelta = DEFAULT_MIN_INTERVAL,
+) -> Plan:
+    """Which pairs are due, given the budget, the interval and the persisted last-run times."""
+    budget = ledger.status()
+    last_checked = {
+        pair.id: pair.last_checked_at
+        for watch in db.list_watches(conn, enabled_only=True)
+        for pair in watch.active_pairs
+        if pair.id is not None
+    }
+    interval = check_interval(
+        now, budget.cycle_end, budget.remaining, len(last_checked), min_interval
+    )
+    return Plan(
+        due=due_pairs(now, last_checked, interval, limit=budget.remaining),
+        interval=interval,
+        next_check=next_check_at(now, last_checked, interval),
+        budget=budget,
+        active_pairs=len(last_checked),
+    )
+
+
+def all_active_pairs(conn: sqlite3.Connection, watch_id: int | None = None) -> list[int]:
+    """Pair ids a "Check now" spends a search on (one watch, or all with ``watch_id`` None)."""
+    return [
+        pair.id
+        for watch in db.list_watches(conn, enabled_only=True)
+        if watch_id is None or watch.id == watch_id
+        for pair in watch.active_pairs
+        if pair.id is not None
+    ]
+
+
+# Errors after which the remaining pairs of a batch would fail the same way.
+STOP_BATCH = frozenset(
+    {ErrorKind.BUDGET_EXHAUSTED, ErrorKind.QUOTA_EXHAUSTED, ErrorKind.INVALID_KEY}
+)
+
+
+def run_pairs(
+    conn: sqlite3.Connection,
+    client: checker.SearchClient,
+    budget: checker.Budget,
+    pair_ids: list[int],
+    *,
+    quiet: bool = False,
+    clock: Callable[[], datetime] = local_now,
+) -> list[checker.CheckReport]:
+    """Run one check per pair id, in order. Stops early when the rest cannot succeed.
+
+    Ids of pairs that were deleted or disabled since they were planned are skipped.
+    """
+    targets = {
+        pair.id: (watch, pair)
+        for watch in db.list_watches(conn, enabled_only=True)
+        for pair in watch.active_pairs
+    }
+    reports: list[checker.CheckReport] = []
+    for pair_id in pair_ids:
+        if pair_id not in targets:
+            continue
+        watch, pair = targets[pair_id]
+        report = checker.run_check(conn, client, budget, watch, pair, clock(), quiet=quiet)
+        reports.append(report)
+        if report.error_kind in STOP_BATCH:
+            break
+    return reports

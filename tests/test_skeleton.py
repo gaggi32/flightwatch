@@ -17,8 +17,12 @@ MODULES = [
     "flightwatch.checker",
     "flightwatch.scheduler",
     "flightwatch.alerts",
+    "flightwatch.autostart",
+    "flightwatch.background",
+    "flightwatch.debug",
     "flightwatch.ui",
     "flightwatch.ui.main_window",
+    "flightwatch.ui.tray",
     "flightwatch.resources",
 ]
 
@@ -28,6 +32,10 @@ QT_FREE_MODULES = [
     "flightwatch.db",
     "flightwatch.checker",
     "flightwatch.serpapi_client",
+    "flightwatch.scheduler",
+    "flightwatch.alerts",
+    "flightwatch.autostart",
+    "flightwatch.debug",
 ]
 
 

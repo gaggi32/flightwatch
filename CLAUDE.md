@@ -27,9 +27,12 @@ src/flightwatch/
   db.py              SQLite schema, migrations, queries
   serpapi_client.py  all SerpApi calls, nothing else talks to the API
   checker.py         runs one check, decides which alerts fire (pure logic)
-  scheduler.py       QTimer loop, budget/interval maths
-  alerts.py          desktop + ntfy notifications
-  ui/                windows, widgets, styles (one file per screen)
+  scheduler.py       budget/interval maths, tick planning, batch runner (no Qt)
+  background.py      QTimer loop + QThreadPool worker driving scheduler.py
+  alerts.py          ntfy sending, delivery, quiet-hours summary (no Qt)
+  autostart.py       start with system: Windows/macOS/Linux in one module
+  debug.py           hidden --debug-check: one check against a fake response
+  ui/                windows, widgets, styles (one file per screen); tray.py
   resources/         icons, qss theme
 tests/
 .github/workflows/
