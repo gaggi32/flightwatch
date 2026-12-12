@@ -92,6 +92,15 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX idx_searches_at ON searches(at);
     """,
+    # 2: what the SerpApi Account API last said (searches left on the account)
+    """
+    CREATE TABLE account_snapshots (
+        id                 INTEGER PRIMARY KEY,
+        at                 TEXT    NOT NULL,
+        searches_left      INTEGER NOT NULL,
+        searches_per_month INTEGER
+    );
+    """,
 ]
 
 SCHEMA_VERSION = len(MIGRATIONS)
@@ -660,3 +669,39 @@ def searches_used(conn: sqlite3.Connection, since: datetime, until: datetime | N
         sql += " AND at < ?"
         args.append(to_db_time(until))
     return int(conn.execute(sql, args).fetchone()[0])
+
+
+# --- SerpApi account snapshots ------------------------------------------------
+
+
+@dataclass(frozen=True)
+class AccountSnapshot:
+    at: datetime
+    searches_left: int
+    searches_per_month: int | None = None
+
+
+def add_account_snapshot(conn: sqlite3.Connection, snapshot: AccountSnapshot) -> None:
+    """Store what the Account API said; only the latest few are kept."""
+    with conn:
+        conn.execute(
+            "INSERT INTO account_snapshots (at, searches_left, searches_per_month) "
+            "VALUES (?, ?, ?)",
+            (to_db_time(snapshot.at), snapshot.searches_left, snapshot.searches_per_month),
+        )
+        conn.execute(
+            "DELETE FROM account_snapshots WHERE id NOT IN "
+            "(SELECT id FROM account_snapshots ORDER BY at DESC, id DESC LIMIT 10)"
+        )
+
+
+def latest_account_snapshot(conn: sqlite3.Connection) -> AccountSnapshot | None:
+    row = conn.execute(
+        "SELECT at, searches_left, searches_per_month FROM account_snapshots "
+        "ORDER BY at DESC, id DESC LIMIT 1"
+    ).fetchone()
+    if row is None:
+        return None
+    at = from_db_time(row["at"])
+    assert at is not None
+    return AccountSnapshot(at, int(row["searches_left"]), row["searches_per_month"])

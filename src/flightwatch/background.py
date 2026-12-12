@@ -14,6 +14,7 @@ Network calls never run in the UI thread.
 from __future__ import annotations
 
 import logging
+import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
@@ -25,7 +26,7 @@ from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Signal
 
 from flightwatch import alerts, checker, config, db, scheduler
 from flightwatch.config import Settings
-from flightwatch.serpapi_client import ErrorKind, SearchBudget, SerpApiClient
+from flightwatch.serpapi_client import ErrorKind, SearchBudget, SerpApiClient, SerpApiError
 
 log = logging.getLogger(__name__)
 
@@ -71,6 +72,7 @@ def run_job(
         if pair_ids and client_factory is not None:
             client = client_factory(ledger)
             try:
+                sync_account(conn, client, ledger, clock)
                 outcome.reports = scheduler.run_pairs(
                     conn, client, ledger, pair_ids, quiet=quiet, clock=clock, hl=settings.language
                 )
@@ -87,6 +89,36 @@ def run_job(
     finally:
         conn.close()
     return outcome
+
+
+def sync_account(
+    conn: sqlite3.Connection,
+    client: object,
+    ledger: scheduler.BudgetLedger,
+    clock: Callable[[], datetime],
+) -> db.AccountSnapshot | None:
+    """Once a day, ask SerpApi how many searches the account really has left.
+
+    Free (the Account API costs no search). The ledger then never plans more
+    searches than the account has, e.g. when the key is also used elsewhere.
+    Failures are only logged: the checks themselves report key and network
+    problems.
+    """
+    account = getattr(client, "account", None)
+    if not callable(account) or not ledger.account_sync_due():
+        return None
+    try:
+        info = account()
+    except SerpApiError as exc:
+        log.info("SerpApi account check failed: %s", exc)
+        return None
+    left = getattr(info, "searches_left", None)
+    if not isinstance(left, int):
+        return None
+    snapshot = db.AccountSnapshot(clock(), left, getattr(info, "searches_per_month", None))
+    db.add_account_snapshot(conn, snapshot)
+    log.info("SerpApi account: %s searches left", left)
+    return snapshot
 
 
 class _JobSignals(QObject):

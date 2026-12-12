@@ -6,7 +6,7 @@ PC and phone when a price is worth booking. Prices come from
 [SerpApi](https://serpapi.com/google-flights-api); phone alerts go through
 [ntfy](https://ntfy.sh).
 
-> Status: first release (0.1.0). Windows, macOS and Linux. See
+> Status: first stable release (1.0.0). Windows, macOS and Linux. See
 > [CHANGELOG.md](CHANGELOG.md) for what changed and
 > [docs/SPEC.md](docs/SPEC.md) for the full design.
 
@@ -19,7 +19,9 @@ the last check, Google's price rating and a sparkline](docs/screenshots/dashboar
   4-week stay"
 - Airport autocomplete from a bundled list of about 4,000 airports
 - Checks spread over your monthly SerpApi budget automatically; the add/edit
-  dialog shows the resulting check interval while you add dates
+  dialog shows the resulting check interval while you add dates. Once a day
+  the app asks SerpApi (for free) how many searches your account really has
+  left, so searches made elsewhere with the same key are taken into account
 - Alerts for target price, price drops, Google "low" rating, new all-time
   lows, price rises and problems (budget low, invalid key, failing checks)
 - Desktop toasts and ntfy phone notifications, with optional quiet hours

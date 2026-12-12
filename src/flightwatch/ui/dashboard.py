@@ -212,7 +212,15 @@ class BudgetBar(Card):
         self, budget: scheduler.BudgetStatus, interval_text: str, paused: bool, now: datetime
     ) -> None:
         self.used.setText(f"{budget.used} of {budget.total}")
-        self.caption.setText(f"{budget.remaining} left")
+        if budget.account_limited:
+            self.caption.setText(f"{budget.remaining} left on your SerpApi account")
+            self.caption.setToolTip(
+                "SerpApi says your account has fewer searches left than this app's budget "
+                "(the key may be used elsewhere). Checks are spread over what is really left."
+            )
+        else:
+            self.caption.setText(f"{budget.remaining} left")
+            self.caption.setToolTip("")
         self.progress.setMaximum(max(1, budget.total))
         self.progress.setValue(min(budget.used, budget.total))
         tone = "bad" if budget.remaining == 0 else "warn" if budget.low else ""

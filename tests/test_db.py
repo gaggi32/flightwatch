@@ -53,22 +53,52 @@ def test_migrations_apply_in_order_from_any_version(monkeypatch: pytest.MonkeyPa
     conn = db.connect(":memory:")
     db.add_watch(conn, make_watch(), now=T0)
     monkeypatch.setattr(db, "MIGRATIONS", [*db.MIGRATIONS, extra])
+    before = db.SCHEMA_VERSION
     monkeypatch.setattr(db, "SCHEMA_VERSION", len(db.MIGRATIONS))
-    assert db.migrate(conn) == 2
+    assert db.migrate(conn) == before + 1
     assert conn.execute("SELECT note FROM watches").fetchone()[0] == ""
 
 
 def test_failed_migration_rolls_back(monkeypatch: pytest.MonkeyPatch) -> None:
     conn = db.connect(":memory:")
+    before = db.SCHEMA_VERSION
     broken = "CREATE TABLE half_done (x INTEGER); THIS IS NOT SQL;"
     monkeypatch.setattr(db, "MIGRATIONS", [*db.MIGRATIONS, broken])
     monkeypatch.setattr(db, "SCHEMA_VERSION", len(db.MIGRATIONS))
     with pytest.raises(sqlite3.OperationalError):
         db.migrate(conn)
     assert not conn.in_transaction
-    assert db.schema_version(conn) == 1
+    assert db.schema_version(conn) == before
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert "half_done" not in tables
+
+
+def test_a_version_1_database_gains_account_snapshots(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = tmp_path / "old.db"
+    with monkeypatch.context() as m:  # a database made by the first release
+        m.setattr(db, "MIGRATIONS", db.MIGRATIONS[:1])
+        m.setattr(db, "SCHEMA_VERSION", 1)
+        old = db.connect(path)
+        db.add_watch(old, make_watch(), now=T0)
+        old.close()
+    conn = db.connect(path)
+    assert db.schema_version(conn) == db.SCHEMA_VERSION
+    assert len(db.list_watches(conn)) == 1
+    db.add_account_snapshot(conn, db.AccountSnapshot(T0, 42, 250))
+    assert db.latest_account_snapshot(conn) == db.AccountSnapshot(T0, 42, 250)
+    conn.close()
+
+
+def test_account_snapshots_keep_only_the_latest(tmp_path: Path) -> None:
+    conn = db.connect(tmp_path / "fw.db")
+    for i in range(15):
+        db.add_account_snapshot(conn, db.AccountSnapshot(T0 + timedelta(days=i), 100 - i))
+    assert conn.execute("SELECT COUNT(*) FROM account_snapshots").fetchone()[0] == 10
+    latest = db.latest_account_snapshot(conn)
+    assert latest is not None and latest.searches_left == 86
+    conn.close()
 
 
 def test_newer_schema_is_refused() -> None:

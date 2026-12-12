@@ -153,6 +153,11 @@ def quiet_hours_end(now: datetime, start: time, end: time) -> datetime | None:
     return candidate
 
 
+# How often the SerpApi Account API is asked how many searches are really left
+# (free, costs no search). Catches searches made with the same key elsewhere.
+ACCOUNT_SYNC_EVERY = timedelta(hours=24)
+
+
 # --- budget ledger -------------------------------------------------------------
 
 
@@ -162,10 +167,19 @@ class BudgetStatus:
     used: int
     cycle_start: datetime
     cycle_end: datetime
+    # Searches left on the SerpApi account (last Account API answer minus the
+    # searches sent since); None when unknown or older than this cycle.
+    account_left: int | None = None
 
     @property
     def remaining(self) -> int:
-        return max(0, self.total - self.used)
+        own = max(0, self.total - self.used)
+        return own if self.account_left is None else min(own, self.account_left)
+
+    @property
+    def account_limited(self) -> bool:
+        """The SerpApi account has fewer searches left than the app's own budget."""
+        return self.account_left is not None and self.account_left < self.total - self.used
 
     @property
     def low(self) -> bool:
@@ -207,7 +221,23 @@ class BudgetLedger:
             used=db.searches_used(self._conn, start, end),
             cycle_start=start,
             cycle_end=end,
+            account_left=self.account_left(start),
         )
+
+    def account_left(self, cycle_start: datetime) -> int | None:
+        """Searches left on the SerpApi account, from the latest Account API answer.
+
+        Searches this app sent after that answer are subtracted. An answer from
+        before the current cycle is ignored: the account may have reset since.
+        """
+        snap = db.latest_account_snapshot(self._conn)
+        if snap is None or snap.at < cycle_start:
+            return None
+        return max(0, snap.searches_left - db.searches_used(self._conn, snap.at))
+
+    def account_sync_due(self, every: timedelta = ACCOUNT_SYNC_EVERY) -> bool:
+        snap = db.latest_account_snapshot(self._conn)
+        return snap is None or self._clock() - snap.at >= every
 
     def remaining(self) -> int:
         return self.status().remaining

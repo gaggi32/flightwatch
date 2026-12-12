@@ -39,6 +39,8 @@ Check:
   delivered as one summary afterwards (user's choice).
 - "Check now" button per watch, shows the cost before running.
 - Persist last-run times so restarting the app does not re-spend searches.
+- Once a day ask SerpApi's free Account API how many searches are really
+  left and never plan more than that (the key may be used elsewhere).
 - On wake from sleep, run any overdue check once, not a backlog.
 
 ## 5. Alert rules (per watch, each toggleable)

@@ -13,6 +13,7 @@ from flightwatch import background, config, db, scheduler
 from flightwatch.background import BatchOutcome, CheckRunner, run_job
 from flightwatch.config import AlertRules, Settings
 from flightwatch.serpapi_client import (
+    AccountInfo,
     ErrorKind,
     SearchBudget,
     SearchQuery,
@@ -147,6 +148,95 @@ def test_run_job_checks_stores_and_delivers(db_path: Path) -> None:
     assert count(db_path, "SELECT COUNT(*) FROM searches") == 2
     assert count(db_path, "SELECT COUNT(*) FROM date_pairs WHERE last_checked_at IS NULL") == 0
     assert count(db_path, "SELECT COUNT(*) FROM alerts WHERE status != 'delivered'") == 0
+
+
+# --- daily SerpApi account check --------------------------------------------------
+
+
+class AccountClient(Client):
+    """A client whose Account API answers ``left`` (or raises ``account_error``)."""
+
+    def __init__(self, budget: SearchBudget, left: int, account_error: bool = False) -> None:
+        super().__init__(budget)
+        self.left = left
+        self.account_error = account_error
+        self.account_calls = 0
+
+    def account(self) -> AccountInfo:
+        self.account_calls += 1
+        if self.account_error:
+            raise SerpApiError(ErrorKind.NETWORK, "offline")
+        return AccountInfo(plan_name="Free", searches_per_month=250, searches_left=self.left)
+
+
+def account_factory(left: int, made: list[AccountClient], account_error: bool = False):
+    def make(budget: SearchBudget) -> AccountClient:
+        client = AccountClient(budget, left, account_error)
+        made.append(client)
+        return client
+
+    return make
+
+
+def test_account_left_caps_the_budget_and_counts_later_searches(db_path: Path) -> None:
+    conn = db.connect(db_path)
+    clock = Clock()
+    ledger = scheduler.BudgetLedger(conn, 240, 1, clock)
+    assert ledger.status().account_left is None
+    assert ledger.status().remaining == 240
+    db.add_account_snapshot(conn, db.AccountSnapshot(T0, 5, 250))
+    clock.now = T0 + timedelta(hours=1)
+    db.record_search(conn, clock.now)
+    status = ledger.status()
+    assert status.account_left == 4  # 5 then, minus the one sent since
+    assert status.remaining == 4 and status.account_limited
+    conn.close()
+
+
+def test_account_snapshot_from_a_previous_cycle_is_ignored(db_path: Path) -> None:
+    conn = db.connect(db_path)
+    db.add_account_snapshot(conn, db.AccountSnapshot(T0 - timedelta(days=20), 3))
+    ledger = scheduler.BudgetLedger(conn, 240, 1, Clock())  # cycle started 1 Dec
+    assert ledger.status().account_left is None
+    assert ledger.status().remaining == 240
+    conn.close()
+
+
+def test_a_bigger_account_does_not_raise_the_own_budget(db_path: Path) -> None:
+    conn = db.connect(db_path)
+    db.add_account_snapshot(conn, db.AccountSnapshot(T0, 5000))
+    status = scheduler.BudgetLedger(conn, 240, 1, Clock()).status()
+    assert status.remaining == 240 and not status.account_limited
+    conn.close()
+
+
+def test_run_job_syncs_the_account_once_a_day(db_path: Path) -> None:
+    made: list[AccountClient] = []
+    clock = Clock()
+    run_job(db_path, Settings(), pair_ids(db_path), account_factory(100, made), clock)
+    assert made[-1].account_calls == 1
+    clock.now = T0 + timedelta(hours=23)
+    run_job(db_path, Settings(), pair_ids(db_path), account_factory(100, made), clock)
+    assert made[-1].account_calls == 0  # synced less than a day ago
+    clock.now = T0 + timedelta(hours=25)
+    run_job(db_path, Settings(), pair_ids(db_path), account_factory(100, made), clock)
+    assert made[-1].account_calls == 1
+    assert count(db_path, "SELECT COUNT(*) FROM account_snapshots") == 2
+
+
+def test_an_empty_account_stops_checks_before_any_search(db_path: Path) -> None:
+    made: list[AccountClient] = []
+    outcome = run_job(db_path, Settings(), pair_ids(db_path), account_factory(0, made), Clock())
+    assert outcome.searches_sent == 0
+    assert count(db_path, "SELECT COUNT(*) FROM searches") == 0
+
+
+def test_a_failed_account_check_does_not_stop_the_checks(db_path: Path) -> None:
+    made: list[AccountClient] = []
+    factory_ = account_factory(100, made, account_error=True)
+    outcome = run_job(db_path, Settings(), pair_ids(db_path), factory_, Clock())
+    assert outcome.searches_sent == 2
+    assert count(db_path, "SELECT COUNT(*) FROM account_snapshots") == 0
 
 
 def test_run_job_holds_alerts_in_quiet_hours_then_sends_a_summary(db_path: Path) -> None:
