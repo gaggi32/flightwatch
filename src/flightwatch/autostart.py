@@ -56,11 +56,16 @@ class RunKey(Protocol):
 
 
 class WinRegRunKey:
+    """HKCU Run key. The bodies sit under a platform check so mypy on Linux and
+    macOS (where winreg has no attributes) skips them."""
+
     def __init__(self, key_path: str = WINDOWS_RUN_KEY) -> None:
         self.key_path = key_path
 
     def get(self, name: str) -> str | None:
-        import winreg  # type: ignore[import-not-found,unused-ignore]
+        if sys.platform != "win32":
+            raise OSError("the registry exists only on Windows")
+        import winreg
 
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, self.key_path) as key:
@@ -70,13 +75,17 @@ class WinRegRunKey:
         return str(value)
 
     def set(self, name: str, value: str) -> None:
-        import winreg  # type: ignore[import-not-found,unused-ignore]
+        if sys.platform != "win32":
+            raise OSError("the registry exists only on Windows")
+        import winreg
 
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, self.key_path) as key:
             winreg.SetValueEx(key, name, 0, winreg.REG_SZ, value)
 
     def delete(self, name: str) -> None:
-        import winreg  # type: ignore[import-not-found,unused-ignore]
+        if sys.platform != "win32":
+            raise OSError("the registry exists only on Windows")
+        import winreg
 
         try:
             with winreg.OpenKey(
