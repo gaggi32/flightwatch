@@ -484,7 +484,7 @@ class WatchDialog(QDialog):
         page, layout = self._page("Who is flying?", "Prices are for all travellers together.")
         self.adults = QSpinBox()
         self.adults.setRange(1, 9)
-        self.adults.setSuffix(" adults")
+        self.adults.setSuffix(" adult")  # setValue(1) on load emits nothing: start singular
         self.adults.valueChanged.connect(
             lambda n: self.adults.setSuffix(" adult" if n == 1 else " adults")
         )

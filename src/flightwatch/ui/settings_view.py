@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
     QGridLayout,
+    QLabel,
     QLineEdit,
     QScrollArea,
     QSpinBox,
@@ -87,7 +88,8 @@ def add_row(grid: QGridLayout, text: str, widget: QWidget, note: str | QWidget =
     grid.addWidget(widget, row, 1)
     if isinstance(note, QWidget):
         holder = QWidget()
-        holder.setLayout(hbox(note, None))
+        # A wrapping note gets the whole column; a button keeps its size.
+        holder.setLayout(hbox(note) if isinstance(note, QLabel) else hbox(note, None))
         grid.addWidget(holder, row, 2)
     elif note:
         grid.addWidget(label(note, "caption", wrap=True), row, 2)
@@ -289,7 +291,9 @@ class SettingsPage(QWidget):
         self.currency.setCurrentText(s.default_currency)
         self.autostart.setChecked(s.start_with_system)
         self.tray_toggle.setChecked(s.minimize_to_tray)
-        self.key_result.setText("" if self._stored_key else "No key saved yet.")
+        self.key_result.setText(
+            "Key saved in the system keyring." if self._stored_key else "No key saved yet."
+        )
         self.ntfy_result.setText("")
         self._loading = False
         self._mark()
