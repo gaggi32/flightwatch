@@ -12,6 +12,7 @@ from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPainterPath, QPixma
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon, QWidget
 
 from flightwatch.db import CurrentPrice
+from flightwatch.summary import money
 
 ACCENT = QColor("#14b8a6")  # teal (SPEC 7)
 TOAST_MS = 10_000
@@ -39,10 +40,6 @@ def app_icon() -> QIcon:
         painter.end()
         icon.addPixmap(pixmap)
     return icon
-
-
-def money(currency: str, amount: int) -> str:
-    return f"{currency} {amount:,}".replace(",", "'")
 
 
 def tooltip_text(prices: list[CurrentPrice], *, paused: bool = False) -> str:
