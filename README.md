@@ -6,9 +6,10 @@ PC and phone when a price is worth booking. Prices come from
 [SerpApi](https://serpapi.com/google-flights-api); phone alerts go through
 [ntfy](https://ntfy.sh).
 
-> Status: early development. The app currently opens an empty window; the
-> features below are being built. See [docs/SPEC.md](docs/SPEC.md) for the
-> full plan.
+> Status: early development. The data and logic layer (settings, database,
+> SerpApi client, alert rules, budget maths) is done and tested; the app
+> still opens an empty window while alerts and the UI are being built. See
+> [docs/SPEC.md](docs/SPEC.md) for the full plan.
 
 ## Planned features
 - Watches with several routes and date pairs each
@@ -34,6 +35,10 @@ ruff format .
 mypy
 pytest
 ```
+
+Tests never touch the network or a real API key: SerpApi answers come from
+fake JSON fixtures in `tests/fixtures/serpapi/`, and any real HTTP request
+fails the test.
 
 CI runs the same checks on Linux, Windows and macOS for every push and pull
 request.
