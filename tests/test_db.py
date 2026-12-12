@@ -326,3 +326,20 @@ def test_search_ledger_counts_in_window(conn: sqlite3.Connection) -> None:
     assert db.searches_used(conn, T0, T0 + timedelta(minutes=30)) == 1
     db.delete_search(conn, token)
     assert db.searches_used(conn, T0) == 1
+
+
+def test_current_prices_use_the_latest_check_per_active_pair(conn: sqlite3.Connection) -> None:
+    watch = db.add_watch(conn, make_watch())
+    other = db.add_watch(conn, make_watch(name="Lisbon", destinations=["LIS"], currency="EUR"))
+    db.add_check(conn, _check(watch, 0, 0, 700))  # older and cheaper: not current any more
+    db.add_check(conn, _check(watch, 0, 10, 950))
+    db.add_check(conn, _check(watch, 1, 10, 900))
+    db.add_check(conn, _check(watch, 1, 20, None, error_kind="network"))  # failures don't count
+    db.add_check(conn, _check(other, 0, 5, 120))
+    current = db.current_prices(conn)
+    assert [(c.route, c.currency, c.price) for c in current] == [
+        ("ZRH → LIS", "EUR", 120),
+        ("ZRH → UIO/GYE", "CHF", 900),
+    ]
+    db.set_watch_enabled(conn, other.id or 0, False)
+    assert [c.watch_id for c in db.current_prices(conn)] == [watch.id]

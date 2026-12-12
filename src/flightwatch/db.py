@@ -520,6 +520,40 @@ def last_success_check_id(conn: sqlite3.Connection) -> int:
     return int(row[0] or 0)
 
 
+@dataclass(frozen=True)
+class CurrentPrice:
+    """Lowest of the latest prices over a watch's active date pairs."""
+
+    watch_id: int
+    route: str
+    currency: str
+    price: int
+
+
+def current_prices(conn: sqlite3.Connection) -> list[CurrentPrice]:
+    """Per enabled watch: the lowest latest successful price of its active pairs, cheapest first."""
+    rows = conn.execute(
+        "SELECT w.id, w.origins, w.destinations, w.currency, MIN(c.price) AS price "
+        "FROM checks c "
+        "JOIN (SELECT date_pair_id, MAX(id) AS id FROM checks "
+        "      WHERE error_kind IS NULL AND price IS NOT NULL GROUP BY date_pair_id) latest "
+        "  ON latest.id = c.id "
+        "JOIN date_pairs p ON p.id = c.date_pair_id "
+        "JOIN watches w ON w.id = c.watch_id "
+        "WHERE w.enabled = 1 AND p.enabled = 1 "
+        "GROUP BY w.id ORDER BY price, w.id"
+    ).fetchall()
+    return [
+        CurrentPrice(
+            watch_id=row["id"],
+            route=f"{'/'.join(_codes(row['origins']))} → {'/'.join(_codes(row['destinations']))}",
+            currency=row["currency"],
+            price=row["price"],
+        )
+        for row in rows
+    ]
+
+
 # --- alerts -------------------------------------------------------------------
 
 
