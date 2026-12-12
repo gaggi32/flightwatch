@@ -19,7 +19,9 @@ def controller(
     monkeypatch.setattr(autostart, "apply", lambda enabled, backend=None: calls.append(enabled))
     monkeypatch.setattr(config, "get_api_key", lambda: None)
     monkeypatch.setattr(config, "save_settings", lambda settings, path=None: None)
-    ctl = app_module.Controller(qapp, Settings(start_with_system=True), tmp_path / "fw.db")
+    ctl = app_module.Controller(
+        qapp, Settings(start_with_system=True, first_run_done=True), tmp_path / "fw.db"
+    )
     ctl.autostart_calls = calls  # type: ignore[attr-defined]
     return ctl
 

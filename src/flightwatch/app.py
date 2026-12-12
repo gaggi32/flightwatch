@@ -3,8 +3,8 @@
 ``run`` starts the app: main window, tray icon, the background check loop
 and the start-with-system entry. ``--minimized`` (used by autostart) starts
 in the tray. The hidden ``--debug-check [FILE]`` runs one check against a
-fake SerpApi response without spending searches (see ``debug.py``). The
-theme comes in session 4.
+fake SerpApi response without spending searches (see ``debug.py``). On the
+first start the first-run wizard opens over the main window.
 """
 
 from __future__ import annotations
@@ -18,16 +18,20 @@ from dataclasses import replace
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QTimer
+from PySide6.QtCore import QLocale, QObject, Qt, QTimer
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 from flightwatch import __version__, alerts, autostart, config, db, debug, scheduler
 from flightwatch.background import BatchOutcome, CheckRunner, describe
+from flightwatch.ui import theme
 from flightwatch.ui.main_window import MainWindow
+from flightwatch.ui.store import Store
 from flightwatch.ui.tray import TrayIcon, app_icon
 
 APP_NAME = "FlightWatch"
 DEBUG_LINGER_MS = 8_000  # keep the debug run alive so its toast can be seen
+WIZARD_DELAY_MS = 300  # let the main window paint before the wizard opens over it
 
 log = logging.getLogger(__name__)
 
@@ -81,7 +85,13 @@ def create_app(argv: Sequence[str]) -> QApplication:
     existing = QApplication.instance()
     if isinstance(existing, QApplication):
         return existing
+    # Fractional Windows scaling (125 %, 150 %) is used as is, not rounded.
+    QGuiApplication.setHighDpiScaleFactorRoundingPolicy(
+        Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
+    )
     app = QApplication(list(argv))
+    # The UI is English (SPEC 7: English first), so dates and weekdays are too.
+    QLocale.setDefault(QLocale(QLocale.Language.English, QLocale.Country.UnitedKingdom))
     app.setApplicationName(APP_NAME)
     app.setApplicationDisplayName(APP_NAME)
     app.setOrganizationName(APP_NAME)
@@ -100,11 +110,14 @@ class Controller(QObject):
         super().__init__()
         self.app = app
         self.settings = settings
-        self.window = MainWindow()
+        theme.apply(app, settings.theme)
+        self.runner = CheckRunner(db_path, settings, parent=self)
+        self.store = Store(db_path, settings, self.runner, parent=self)
+        self.window = MainWindow(self.store)
         self.tray: TrayIcon | None = None
         if QSystemTrayIcon.isSystemTrayAvailable():
             self.tray = TrayIcon(self.window)
-        self.runner = CheckRunner(db_path, settings, desktop=self.tray, parent=self)
+        self.runner.desktop = self.tray
         self._told_about_tray = False
 
         self.window.close_to_tray = self.tray is not None and settings.minimize_to_tray
@@ -115,6 +128,9 @@ class Controller(QObject):
         self.runner.busyChanged.connect(lambda _busy: self._refresh_tray())
         self.runner.pausedChanged.connect(self._on_paused)
         self.runner.statusChanged.connect(self._on_status)
+        self.store.settingsChanged.connect(self.apply_settings)
+        self.store.themeChanged.connect(self.set_theme)
+        self.window.testDesktopRequested.connect(self.test_desktop_alert)
         if self.tray is not None:
             self.tray.openRequested.connect(self.window.bring_to_front)
             self.tray.openWatchRequested.connect(self.window.show_watch)
@@ -133,7 +149,48 @@ class Controller(QObject):
             self.tray.show()
         if show_window or self.tray is None:
             self.window.show()
+            if not self.settings.first_run_done:
+                QTimer.singleShot(WIZARD_DELAY_MS, self.window.show_wizard)
         self.runner.start()
+
+    def apply_settings(self, new: config.Settings) -> None:
+        """The user saved settings (or finished the wizard): save and apply everywhere."""
+        old = self.settings
+        new.paused = self.runner.settings.paused
+        self.settings = new
+        self.store.settings = new
+        try:
+            config.save_settings(new)
+        except OSError:
+            log.exception("could not save the settings")
+        if new.start_with_system != old.start_with_system:
+            try:
+                autostart.apply(new.start_with_system)
+            except OSError:
+                log.exception("could not update the start-with-system entry")
+        self.window.close_to_tray = self.tray is not None and new.minimize_to_tray
+        if new.theme != theme.current().name:
+            self.set_theme(new.theme)
+        self.runner.update_settings(new)
+        self.store.changed.emit()
+
+    def set_theme(self, name: str) -> None:
+        theme.apply(self.app, name)
+        if self.settings.theme != name:
+            self.settings.theme = name
+            try:
+                config.save_settings(self.settings)
+            except OSError:
+                log.exception("could not save the settings")
+        self.window.apply_theme()
+
+    def test_desktop_alert(self) -> None:
+        title = "FlightWatch test alert"
+        message = "Desktop alerts work. Price alerts will look like this."
+        if self.tray is not None:
+            self.tray.show_alert(title, message)
+        else:
+            log.info("test alert (no tray available): %s", message)
 
     def check_all_now(self) -> None:
         cost = self.runner.check_now()
@@ -141,7 +198,9 @@ class Controller(QObject):
 
     def quit(self) -> None:
         self.window.allow_quit()
+        self.window.shutdown()
         self.runner.shutdown()
+        self.store.close()
         if self.tray is not None:
             self.tray.hide()
         self.app.quit()
@@ -243,6 +302,7 @@ def run(argv: Sequence[str]) -> int:
     app = create_app(argv)
     settings = config.load_settings()
     if args.debug_check is not None:
+        theme.apply(app, settings.theme)
         return run_debug_check(app, settings, Path(args.debug_check) if args.debug_check else None)
     controller = Controller(app, settings, config.default_db_path())
     controller.start(show_window=not args.minimized)

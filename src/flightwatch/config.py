@@ -96,6 +96,7 @@ class Settings:
     language: str = "en"
     default_currency: str = "CHF"
     paused: bool = False
+    first_run_done: bool = False  # the first-run wizard was shown (or closed)
 
     def __post_init__(self) -> None:
         self.plan_size = max(0, self.plan_size)

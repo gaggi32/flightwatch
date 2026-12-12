@@ -79,3 +79,21 @@ def memory_keyring() -> Iterator[MemoryKeyring]:
     keyring.set_keyring(backend)
     yield backend
     keyring.set_keyring(previous)
+
+
+@pytest.fixture
+def ui_store(qapp: Any, tmp_path: Path, memory_keyring: MemoryKeyring) -> Iterator[Any]:
+    """A Store with a real (never started) CheckRunner on a temporary database."""
+    from flightwatch.background import CheckRunner
+    from flightwatch.config import Settings
+    from flightwatch.ui import theme
+    from flightwatch.ui.store import Store
+
+    if not qapp.styleSheet() or theme.current().name != "dark":
+        theme.apply(qapp, "dark")  # restyling every live widget is slow: only when needed
+    settings = Settings(first_run_done=True)
+    runner = CheckRunner(tmp_path / "fw.db", settings)
+    store = Store(tmp_path / "fw.db", settings, runner)
+    yield store
+    runner.shutdown()
+    store.close()

@@ -1,0 +1,845 @@
+"""Add / edit watch dialog in four steps (SPEC 7).
+
+1. Route: airport autocomplete from the bundled IATA list, several origins
+   and destinations allowed. 2. Dates: add date pairs one by one or generate
+   them ("every Saturday in July with a 4-week stay"). 3. Travellers, cabin,
+   max stops, currency. 4. Alert rules with sensible defaults.
+The footer shows the estimated check interval live as date pairs change.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import date, timedelta
+
+from PySide6.QtCore import QDate, QSize, QStringListModel, Qt, Signal
+from PySide6.QtGui import QKeyEvent
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QCheckBox,
+    QComboBox,
+    QCompleter,
+    QDateEdit,
+    QDialog,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    QScrollArea,
+    QSpinBox,
+    QStackedWidget,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from flightwatch import airports, datepairs, db
+from flightwatch.config import AlertRules
+from flightwatch.serpapi_client import MaxStops, TravelClass, TripType
+from flightwatch.summary import CABIN_LABELS, STOPS_LABELS
+from flightwatch.ui import icons, theme
+from flightwatch.ui.store import Store
+from flightwatch.ui.theme import SPACE
+from flightwatch.ui.widgets import (
+    Card,
+    FlowLayout,
+    Segmented,
+    Toggle,
+    button,
+    hbox,
+    label,
+)
+
+CURRENCIES = ["CHF", "EUR", "USD", "GBP", "CAD", "AUD", "NZD", "JPY", "SEK", "NOK", "DKK", "PLN",
+              "CZK", "HUF", "BRL", "MXN", "COP", "PEN", "CLP", "ARS", "INR", "SGD", "HKD", "THB",
+              "ZAR", "AED", "TRY", "ILS", "KRW", "CNY"]  # fmt: skip
+STEPS = ["Route", "Dates", "Travellers", "Alerts"]
+
+
+def qdate(d: date) -> QDate:
+    return QDate(d.year, d.month, d.day)
+
+
+def pydate(q: QDate) -> date:
+    return date(q.year(), q.month(), q.day())
+
+
+def date_edit(value: date, minimum: date) -> QDateEdit:
+    edit = QDateEdit(qdate(value))
+    edit.setCalendarPopup(True)
+    edit.setDisplayFormat("ddd d MMM yyyy")
+    edit.setMinimumDate(qdate(minimum))
+    edit.setMinimumWidth(150)
+    return edit
+
+
+# --- airports ------------------------------------------------------------------------
+
+
+class Chip(QFrame):
+    removed = Signal(str)
+
+    def __init__(self, code: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.code = code
+        self.setObjectName("chip")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        airport = airports.by_code(code)
+        text = label(code)
+        text.setToolTip(airport.label if airport else "Not in the bundled airport list")
+        place = label(airport.city or airport.name if airport else "unknown code", "caption")
+        close = QToolButton()
+        close.setObjectName("chipClose")
+        close.setIcon(icons.icon("close", theme.current().text_muted, 12))
+        close.setIconSize(QSize(12, 12))
+        close.setCursor(Qt.CursorShape.PointingHandCursor)
+        close.setToolTip(f"Remove {code}")
+        close.clicked.connect(lambda: self.removed.emit(self.code))
+        layout = hbox(text, place, close, spacing=6)
+        layout.setContentsMargins(10, 3, 4, 3)
+        self.setLayout(layout)
+
+
+class AirportInput(QLineEdit):
+    """Line edit that turns Enter / a picked suggestion into a chip."""
+
+    picked = Signal(str)
+    backspaceEmpty = Signal()
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() == Qt.Key.Key_Backspace and not self.text():
+            self.backspaceEmpty.emit()
+        super().keyPressEvent(event)
+
+
+class AirportField(QWidget):
+    """Chips for the chosen airports plus an autocomplete input."""
+
+    changed = Signal()
+
+    def __init__(self, placeholder: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.codes: list[str] = []
+        self.input = AirportInput()
+        self.input.setPlaceholderText(placeholder)
+        self.input.setClearButtonEnabled(True)
+        self._model = QStringListModel(self)
+        self.completer = QCompleter(self._model, self)
+        self.completer.setCompletionMode(QCompleter.CompletionMode.UnfilteredPopupCompletion)
+        self.completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+        self.completer.setMaxVisibleItems(8)
+        self._popup().setObjectName("completerPopup")
+        self.completer.setWidget(self.input)
+        self.completer.activated.connect(self._on_activated)
+        self.input.textEdited.connect(self._on_edited)
+        self.input.returnPressed.connect(self._on_return)
+        self.input.backspaceEmpty.connect(self._remove_last)
+        self.hint = label("", "caption")
+        self._chips_box = QWidget()
+        self._chips = FlowLayout(self._chips_box, spacing=6)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
+        layout.addWidget(self.input)
+        layout.addWidget(self._chips_box)
+        layout.addWidget(self.hint)
+        self._render()
+
+    def _popup(self) -> QAbstractItemView:
+        popup = self.completer.popup()
+        assert popup is not None  # QCompleter always has one
+        return popup
+
+    def set_codes(self, codes: list[str]) -> None:
+        self.codes = [c.upper() for c in codes]
+        self._render()
+
+    def add(self, code: str) -> bool:
+        code = code.strip().upper()
+        if len(code) != 3 or not code.isalpha():
+            return False
+        if code not in self.codes:
+            self.codes.append(code)
+            self._render()
+            self.changed.emit()
+        return True
+
+    def remove(self, code: str) -> None:
+        if code in self.codes:
+            self.codes.remove(code)
+            self._render()
+            self.changed.emit()
+
+    def suggestions(self) -> list[str]:
+        return self._model.stringList()
+
+    def _render(self) -> None:
+        while self._chips.count():
+            item = self._chips.takeAt(0)
+            widget = item.widget() if item is not None else None
+            if widget is not None:
+                widget.deleteLater()
+        for code in self.codes:
+            chip = Chip(code)
+            chip.removed.connect(self.remove)
+            self._chips.addWidget(chip)
+        self._chips_box.setVisible(bool(self.codes))
+        unknown = [c for c in self.codes if airports.by_code(c) is None]
+        self.hint.setText(
+            f"{', '.join(unknown)}: not in the bundled list. "
+            "It still works if Google Flights knows it."
+            if unknown
+            else ""
+        )
+        self.hint.setVisible(bool(unknown))
+        self._chips_box.updateGeometry()
+
+    def _on_edited(self, text: str) -> None:
+        results = airports.search(text, limit=8)
+        self._model.setStringList([a.label for a in results])
+        if results:
+            self.completer.complete()
+
+    def _on_activated(self, text: str) -> None:
+        if self.add(text[:3]):
+            self.input.clear()
+            self._model.setStringList([])
+
+    def _on_return(self) -> None:
+        text = self.input.text().strip()
+        if not text:
+            return
+        codes = [c for c in airports.parse_codes(text) if airports.by_code(c)]
+        if len(text) == 3 and text.isalpha():
+            codes = [text.upper()]
+        if not codes:
+            results = airports.search(text, limit=1)
+            codes = [results[0].iata] if results else []
+        added = [c for c in codes if self.add(c)]
+        if added:
+            self.input.clear()
+            self._popup().hide()
+
+    def _remove_last(self) -> None:
+        if self.codes:
+            self.remove(self.codes[-1])
+
+
+# --- date pairs ---------------------------------------------------------------------------
+
+
+class PairRow(QWidget):
+    removed = Signal(object)
+    toggled = Signal()
+
+    def __init__(self, pair: db.DatePair, today: date, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.pair = pair
+        self.check = QCheckBox()
+        self.check.setChecked(pair.enabled)
+        self.check.setToolTip("Check these dates")
+        self.check.toggled.connect(self._on_toggle)
+        text = label(datepairs.label(pair.outbound, pair.return_date))
+        past = pair.outbound < today
+        note = label("in the past" if past else "", "caption")
+        if past:
+            theme.set_prop(note, "tone", "bad")
+        remove = QToolButton()
+        remove.setObjectName("iconButton")
+        remove.setProperty("variant", "ghost")
+        remove.setIcon(icons.icon("close", theme.current().text_muted, 14))
+        remove.setToolTip("Remove")
+        remove.setCursor(Qt.CursorShape.PointingHandCursor)
+        remove.clicked.connect(lambda: self.removed.emit(self.pair))
+        layout = hbox(self.check, text, note, None, remove, spacing=SPACE)
+        layout.setContentsMargins(SPACE, 2, 2, 2)
+        self.setLayout(layout)
+
+    def _on_toggle(self, on: bool) -> None:
+        self.pair.enabled = on
+        self.toggled.emit()
+
+
+# --- dialog -------------------------------------------------------------------------------
+
+
+class WatchDialog(QDialog):
+    """Create a new watch (``watch`` None) or edit one. ``result_watch()`` after accept."""
+
+    def __init__(
+        self,
+        store: Store,
+        watch: db.Watch | None = None,
+        parent: QWidget | None = None,
+        *,
+        today: date | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.store = store
+        self.editing = watch
+        self.today = today or store.now().date()
+        self.setWindowTitle("Edit watch" if watch else "New watch")
+        self.setModal(True)
+        self.resize(920, 660)
+        self.setMinimumSize(760, 560)
+        self.pairs: list[db.DatePair] = [replace(p) for p in watch.date_pairs] if watch else []
+
+        # step rail
+        rail = QFrame()
+        rail.setObjectName("stepRail")
+        rail.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        rail.setFixedWidth(200)
+        rail_layout = QVBoxLayout(rail)
+        rail_layout.setContentsMargins(2 * SPACE, 3 * SPACE, 2 * SPACE, 2 * SPACE)
+        rail_layout.setSpacing(4)
+        rail_layout.addWidget(label("Edit watch" if watch else "New watch", "h2"))
+        rail_layout.addSpacing(2 * SPACE)
+        self._step_buttons: list[QPushButton] = []
+        for i, name in enumerate(STEPS):
+            btn = QPushButton(f"{i + 1}   {name}")
+            btn.setObjectName("stepButton")
+            btn.setCheckable(True)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.clicked.connect(lambda _=False, i=i: self.go(i))
+            self._step_buttons.append(btn)
+            rail_layout.addWidget(btn)
+        rail_layout.addStretch(1)
+
+        self.stack = QStackedWidget()
+        self.stack.addWidget(self._route_page())
+        self.stack.addWidget(self._dates_page())
+        self.stack.addWidget(self._travel_page())
+        self.stack.addWidget(self._rules_page())
+
+        # footer
+        footer = QFrame()
+        footer.setObjectName("dialogFooter")
+        footer.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.clock = label()
+        self.estimate = label("", "caption", wrap=True)
+        self.back_button = button("Back")
+        self.next_button = button("Next", "primary")
+        self.save_button = button("Save watch" if not watch else "Save changes", "primary")
+        self.cancel_button = button("Cancel", "ghost")
+        f = hbox(
+            self.clock,
+            self.estimate,
+            None,
+            self.cancel_button,
+            self.back_button,
+            self.next_button,
+            self.save_button,
+        )
+        f.setStretch(1, 1)
+        f.setContentsMargins(3 * SPACE, 2 * SPACE, 3 * SPACE, 2 * SPACE)
+        footer.setLayout(f)
+        self.back_button.clicked.connect(lambda: self.go(self.stack.currentIndex() - 1))
+        self.next_button.clicked.connect(lambda: self.go(self.stack.currentIndex() + 1))
+        self.save_button.clicked.connect(self._save)
+        self.cancel_button.clicked.connect(self.reject)
+
+        right = QVBoxLayout()
+        right.setContentsMargins(0, 0, 0, 0)
+        right.setSpacing(0)
+        right.addWidget(self.stack, 1)
+        right.addWidget(footer)
+        root = QHBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+        root.addWidget(rail)
+        root.addLayout(right, 1)
+
+        self._load(watch)
+        self.go(0)
+
+    # --- pages ------------------------------------------------------------------
+
+    @staticmethod
+    def _page(title: str, text: str) -> tuple[QWidget, QVBoxLayout]:
+        """A step page inside a scroll area, so small windows never squeeze the text."""
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        page = QWidget()
+        page.setObjectName("scrollBody")
+        scroll.setWidget(page)
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(4 * SPACE, 3 * SPACE, 4 * SPACE, 2 * SPACE)
+        layout.setSpacing(2 * SPACE)
+        layout.addWidget(label(title, "title"))
+        layout.addWidget(label(text, "muted", wrap=True))
+        return scroll, layout
+
+    def _route_page(self) -> QWidget:
+        page, layout = self._page(
+            "Where to?",
+            "Type a city, airport name or code and pick from the list. "
+            "Add several airports to search them all at once.",
+        )
+        self.origins = AirportField("From, e.g. Zurich or ZRH")
+        self.destinations = AirportField("To, e.g. Quito or UIO")
+        self.trip = Segmented([("Round trip", TripType.ROUND_TRIP), ("One way", TripType.ONE_WAY)])
+        self.name_edit = QLineEdit()
+        self.name_edit.setPlaceholderText("Optional, e.g. Summer in Ecuador")
+        self.route_error = label("", "error")
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(2 * SPACE)
+        grid.setVerticalSpacing(2 * SPACE)
+        for row, (text, widget) in enumerate(
+            [
+                ("From", self.origins),
+                ("To", self.destinations),
+                ("Trip", self.trip),
+                ("Name", self.name_edit),
+            ]
+        ):
+            caption = label(text, "h3")
+            grid.addWidget(caption, row, 0, Qt.AlignmentFlag.AlignTop)
+            grid.addWidget(widget, row, 1)
+        grid.setColumnMinimumWidth(0, 64)
+        grid.setColumnStretch(1, 1)
+        layout.addLayout(grid)
+        layout.addWidget(self.route_error)
+        layout.addStretch(1)
+        self.origins.changed.connect(self._validate)
+        self.destinations.changed.connect(self._validate)
+        self.trip.changed.connect(self._on_trip_changed)
+        return page
+
+    def _dates_page(self) -> QWidget:
+        page, layout = self._page(
+            "When?",
+            "Each date pair costs one search per check. Fewer pairs are checked more often.",
+        )
+        start = self.today + timedelta(days=30)
+        self.out_edit = date_edit(start, self.today)
+        self.ret_edit = date_edit(start + timedelta(days=14), self.today)
+        self.add_pair_button = button("Add dates", None, "plus")
+        self.ret_caption = label("Return", "caption")
+        one = QHBoxLayout()
+        one.setSpacing(SPACE)
+        for caption, w in (
+            (label("Outbound", "caption"), self.out_edit),
+            (self.ret_caption, self.ret_edit),
+        ):
+            col = QVBoxLayout()
+            col.setSpacing(4)
+            col.addWidget(caption)
+            col.addWidget(w)
+            one.addLayout(col)
+        one.addWidget(self.add_pair_button, 0, Qt.AlignmentFlag.AlignBottom)
+        one.addStretch(1)
+        layout.addLayout(one)
+
+        gen = Card()
+        gen.body.setSpacing(SPACE)
+        gen.body.addWidget(label("Generate dates", "h3"))
+        self.gen_weekday = QComboBox()
+        self.gen_weekday.addItems(datepairs.WEEKDAYS)
+        self.gen_weekday.setCurrentIndex(5)
+        self.gen_from = date_edit(start, self.today)
+        self.gen_to = date_edit(start + timedelta(days=30), self.today)
+        self.gen_stay = QSpinBox()
+        self.gen_stay.setRange(1, 365)
+        self.gen_stay.setValue(2)
+        self.gen_unit = QComboBox()
+        self.gen_unit.addItems(["weeks", "days"])
+        self.gen_button = button("Generate", None, "calendar")
+        self.stay_label = label("with a stay of")
+        row1 = hbox(
+            label("Every"),
+            self.gen_weekday,
+            label("from"),
+            self.gen_from,
+            label("to"),
+            self.gen_to,
+            None,
+        )
+        row2 = hbox(self.stay_label, self.gen_stay, self.gen_unit, None, self.gen_button)
+        gen.body.addLayout(row1)
+        gen.body.addLayout(row2)
+        layout.addWidget(gen)
+
+        self.pair_list = QListWidget()
+        self.pair_list.setObjectName("pairList")
+        self.pair_list.setSelectionMode(QListWidget.SelectionMode.NoSelection)
+        self.pair_list.setMinimumHeight(180)
+        self.pair_count = label("", "caption")
+        self.dates_error = label("", "error", wrap=True)
+        clear = button("Remove all", "ghost")
+        clear.clicked.connect(self._clear_pairs)
+        layout.addLayout(hbox(label("Date pairs", "h3"), self.pair_count, None, clear))
+        layout.addWidget(self.pair_list, 1)
+        layout.addWidget(self.dates_error)
+        self.add_pair_button.clicked.connect(self._add_pair)
+        self.gen_button.clicked.connect(self._generate)
+        self.out_edit.dateChanged.connect(self._out_changed)
+        return page
+
+    def _travel_page(self) -> QWidget:
+        page, layout = self._page("Who is flying?", "Prices are for all travellers together.")
+        self.adults = QSpinBox()
+        self.adults.setRange(1, 9)
+        self.adults.setSuffix(" adults")
+        self.adults.valueChanged.connect(
+            lambda n: self.adults.setSuffix(" adult" if n == 1 else " adults")
+        )
+        self.cabin = QComboBox()
+        for value, text in CABIN_LABELS.items():
+            self.cabin.addItem(text, value)
+        self.stops = QComboBox()
+        for value, text in STOPS_LABELS.items():
+            self.stops.addItem(text, value)
+        self.currency = QComboBox()
+        self.currency.setEditable(True)
+        self.currency.addItems(CURRENCIES)
+        self.currency.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(2 * SPACE)
+        grid.setVerticalSpacing(2 * SPACE)
+        for row, (text, widget, note) in enumerate(
+            [
+                ("Travellers", self.adults, ""),
+                ("Cabin", self.cabin, ""),
+                ("Stops", self.stops, ""),
+                ("Currency", self.currency, "Prices and alert amounts use this currency."),
+            ]
+        ):
+            grid.addWidget(label(text, "h3"), row, 0)
+            widget.setMinimumWidth(220)
+            grid.addWidget(widget, row, 1)
+            grid.addWidget(label(note, "caption"), row, 2)
+        grid.setColumnStretch(2, 1)
+        layout.addLayout(grid)
+        layout.addStretch(1)
+        self.currency.currentTextChanged.connect(self._update_currency_labels)
+        return page
+
+    def _rule_row(self, title: str, text: str, *fields: QWidget) -> tuple[Toggle, Card]:
+        card = Card()
+        card.body.setContentsMargins(2 * SPACE, 12, 2 * SPACE, 12)
+        toggle = Toggle()
+        box = QVBoxLayout()
+        box.setSpacing(2)
+        box.addWidget(label(title, "h3"))
+        box.addWidget(label(text, "caption", wrap=True))
+        row = QHBoxLayout()
+        row.setSpacing(2 * SPACE)
+        row.addWidget(toggle, 0, Qt.AlignmentFlag.AlignVCenter)
+        row.addLayout(box, 1)
+        for f in fields:
+            row.addWidget(f, 0, Qt.AlignmentFlag.AlignVCenter)
+            toggle.toggled.connect(f.setEnabled)
+        card.body.addLayout(row)
+        return toggle, card
+
+    def _money_spin(self, maximum: int = 100_000) -> QSpinBox:
+        spin = QSpinBox()
+        spin.setRange(1, maximum)
+        spin.setSingleStep(10)
+        spin.setMinimumWidth(130)
+        spin.setProperty("money", True)
+        return spin
+
+    def _rules_page(self) -> QWidget:
+        page, layout = self._page(
+            "When should we alert you?",
+            "Sensible defaults are on. The same alert for the same price never comes twice.",
+        )
+        self.target_price = self._money_spin()
+        self.drop_amount = self._money_spin()
+        self.drop_percent = QSpinBox()
+        self.drop_percent.setRange(1, 90)
+        self.drop_percent.setSuffix(" %")
+        self.rise_amount = self._money_spin()
+        self.target_toggle, c1 = self._rule_row(
+            "Target price",
+            "Alert when the price is at or below this, and again if it drops further.",
+            self.target_price,
+        )
+        self.drop_toggle, c2 = self._rule_row(
+            "Price drop",
+            "A drop of at least this much since the last check, or this far below "
+            "the lowest price seen.",
+            self.drop_amount,
+            self.drop_percent,
+        )
+        self.low_toggle, c3 = self._rule_row(
+            "Google says low", "When Google's price rating changes to low."
+        )
+        self.atl_toggle, c4 = self._rule_row(
+            "New all-time low", "The cheapest price this watch has seen."
+        )
+        self.rise_toggle, c5 = self._rule_row(
+            "Price rise",
+            'A "book soon" warning when the price goes up by at least this much.',
+            self.rise_amount,
+        )
+        self.errors_toggle, c6 = self._rule_row(
+            "Problems", "Budget almost used up, invalid API key, or three failed checks in a row."
+        )
+        for card in (c1, c2, c3, c4, c5, c6):
+            layout.addWidget(card)
+        layout.addStretch(1)
+        return page
+
+    # --- state ------------------------------------------------------------------
+
+    def _load(self, watch: db.Watch | None) -> None:
+        rules = watch.rules if watch else AlertRules()
+        if watch:
+            self.origins.set_codes(watch.origins)
+            self.destinations.set_codes(watch.destinations)
+            self.trip.set_value(watch.trip_type)
+            self.name_edit.setText(watch.name)
+            self.adults.setValue(watch.adults)
+            self.cabin.setCurrentIndex(max(0, self.cabin.findData(int(watch.travel_class))))
+            self.stops.setCurrentIndex(max(0, self.stops.findData(int(watch.max_stops))))
+            currency = watch.currency
+        else:
+            currency = self.store.settings.default_currency
+        if self.currency.findText(currency) < 0:
+            self.currency.addItem(currency)
+        self.currency.setCurrentText(currency)
+        for toggle, on in (
+            (self.target_toggle, rules.target_enabled),
+            (self.drop_toggle, rules.drop_enabled),
+            (self.low_toggle, rules.low_level_enabled),
+            (self.atl_toggle, rules.all_time_low_enabled),
+            (self.rise_toggle, rules.rise_enabled),
+            (self.errors_toggle, rules.errors_enabled),
+        ):
+            toggle.setChecked(on)
+        self.target_price.setValue(rules.target_price or 500)
+        self.drop_amount.setValue(rules.drop_amount or 50)
+        self.drop_percent.setValue(round(rules.drop_percent or 5))
+        self.rise_amount.setValue(rules.rise_amount or 50)
+        for toggle, fields in (
+            (self.target_toggle, [self.target_price]),
+            (self.drop_toggle, [self.drop_amount, self.drop_percent]),
+            (self.rise_toggle, [self.rise_amount]),
+        ):
+            for f in fields:
+                f.setEnabled(toggle.isChecked())
+        self._on_trip_changed(self.trip.value(), validate=False)
+        self._update_currency_labels(currency)
+        self._render_pairs()
+
+    @property
+    def round_trip(self) -> bool:
+        return self.trip.value() == TripType.ROUND_TRIP
+
+    def _update_currency_labels(self, currency: str) -> None:
+        cur = currency.strip().upper() or "CHF"
+        for spin in (self.target_price, self.drop_amount, self.rise_amount):
+            spin.setPrefix(f"{cur} ")
+
+    def _on_trip_changed(self, _value: object = None, validate: bool = True) -> None:
+        rt = self.round_trip
+        for w in (self.ret_edit, self.ret_caption, self.stay_label, self.gen_stay, self.gen_unit):
+            w.setVisible(rt)
+        if validate:
+            self._render_pairs()
+
+    def _out_changed(self, value: QDate) -> None:
+        if self.ret_edit.date() < value:
+            self.ret_edit.setDate(value.addDays(7))
+
+    def _add_pair(self) -> None:
+        out = pydate(self.out_edit.date())
+        ret = pydate(self.ret_edit.date()) if self.round_trip else None
+        error = datepairs.validate(out, ret, round_trip=self.round_trip, today=self.today)
+        if error:
+            self.dates_error.setText(error)
+            return
+        self._merge([(out, ret)])
+
+    def _generate(self) -> None:
+        stay: int | None = None
+        if self.round_trip:
+            stay = self.gen_stay.value() * (7 if self.gen_unit.currentText() == "weeks" else 1)
+        new = datepairs.every_weekday(
+            self.gen_weekday.currentIndex(),
+            pydate(self.gen_from.date()),
+            pydate(self.gen_to.date()),
+            stay,
+            today=self.today,
+        )
+        if not new:
+            self.dates_error.setText("No such weekday in that range.")
+            return
+        self._merge(new)
+
+    def _merge(self, new: list[datepairs.Pair]) -> None:
+        existing = [(p.outbound, p.return_date) for p in self.pairs]
+        _, added = datepairs.merge(existing, new)
+        known = set(existing)
+        for out, ret in new:
+            if (out, ret) not in known:
+                known.add((out, ret))
+                self.pairs.append(db.DatePair(outbound=out, return_date=ret))
+        self.pairs.sort(key=lambda p: (p.outbound, p.return_date or p.outbound))
+        self._render_pairs()
+        if not added:
+            self.dates_error.setText("Those dates are already in the list.")
+
+    def _remove_pair(self, pair: db.DatePair) -> None:
+        self.pairs = [p for p in self.pairs if p is not pair]
+        self._render_pairs()
+
+    def _clear_pairs(self) -> None:
+        self.pairs = []
+        self._render_pairs()
+
+    def _render_pairs(self) -> None:
+        self.pair_list.clear()
+        for pair in self.pairs:
+            row = PairRow(pair, self.today)
+            row.removed.connect(self._remove_pair)
+            row.toggled.connect(self._validate)
+            item = QListWidgetItem(self.pair_list)
+            item.setSizeHint(QSize(0, 40))
+            self.pair_list.addItem(item)
+            self.pair_list.setItemWidget(item, row)
+        self._validate()
+
+    def active_pairs(self) -> list[db.DatePair]:
+        return [p for p in self.pairs if p.enabled and p.outbound >= self.today]
+
+    # --- validation and navigation --------------------------------------------------
+
+    def route_error_text(self) -> str:
+        if not self.origins.codes:
+            return "Add at least one departure airport."
+        if not self.destinations.codes:
+            return "Add at least one destination."
+        if set(self.origins.codes) & set(self.destinations.codes):
+            return "An airport cannot be both departure and destination."
+        return ""
+
+    def dates_error_text(self) -> str:
+        if not self.pairs:
+            return "Add at least one date pair."
+        if self.round_trip and any(p.return_date is None for p in self.pairs):
+            return "Round trips need a return date: remove the one-way dates or switch to one way."
+        if not self.round_trip and any(p.return_date is not None for p in self.pairs):
+            return "One-way watches only use the outbound date; return dates will be dropped."
+        if not self.active_pairs():
+            return "No date pair is switched on and in the future, so nothing will be checked."
+        return ""
+
+    def _validate(self) -> None:
+        self.route_error.setText(self.route_error_text())
+        dates_error = self.dates_error_text()
+        self.dates_error.setText(dates_error)
+        n = len(self.pairs)
+        self.pair_count.setText(
+            f"{n} pair{'s' if n != 1 else ''}, {len(self.active_pairs())} active"
+        )
+        exclude = self.editing.id if self.editing else None
+        enabled = self.editing.enabled if self.editing else True
+        est = self.store.estimate(len(self.active_pairs()) if enabled else 0, exclude)
+        text = est.text()
+        if not enabled:
+            text = "This watch is paused, so its dates are not checked. " + text
+        self.estimate.setText(text)
+        self.clock.setPixmap(icons.pixmap("clock", theme.current().text_muted, 16))
+        self._update_buttons()
+
+    def step_valid(self, step: int) -> bool:
+        if step == 0:
+            return not self.route_error_text()
+        if step == 1:
+            error = self.dates_error_text()
+            return not error or error.startswith("One-way watches")
+        return True
+
+    def can_save(self) -> bool:
+        return self.step_valid(0) and self.step_valid(1)
+
+    def go(self, step: int) -> None:
+        step = max(0, min(len(STEPS) - 1, step))
+        current = self.stack.currentIndex()
+        if step > current and not all(self.step_valid(s) for s in range(current, step)):
+            self._validate()
+            return
+        self.stack.setCurrentIndex(step)
+        self._update_buttons()
+        first = [self.origins.input, self.out_edit, self.adults, self.target_toggle][step]
+        first.setFocus()
+
+    def _update_buttons(self) -> None:
+        step = self.stack.currentIndex()
+        for i, btn in enumerate(self._step_buttons):
+            btn.setChecked(i == step)
+            reachable = all(self.step_valid(s) for s in range(0, i))
+            btn.setEnabled(reachable)
+        self.back_button.setVisible(step > 0)
+        last = step == len(STEPS) - 1
+        self.next_button.setVisible(not last)
+        self.next_button.setEnabled(self.step_valid(step))
+        self.save_button.setVisible(last or self.editing is not None)
+        self.save_button.setEnabled(self.can_save())
+
+    # --- result -------------------------------------------------------------------
+
+    def rules(self) -> AlertRules:
+        return AlertRules(
+            target_enabled=self.target_toggle.isChecked(),
+            target_price=self.target_price.value(),
+            drop_enabled=self.drop_toggle.isChecked(),
+            drop_amount=self.drop_amount.value(),
+            drop_percent=float(self.drop_percent.value()),
+            low_level_enabled=self.low_toggle.isChecked(),
+            all_time_low_enabled=self.atl_toggle.isChecked(),
+            rise_enabled=self.rise_toggle.isChecked(),
+            rise_amount=self.rise_amount.value(),
+            errors_enabled=self.errors_toggle.isChecked(),
+        )
+
+    def result_watch(self) -> db.Watch:
+        """The watch as entered (not saved). Unchanged date pairs keep their id and history."""
+        rt = self.round_trip
+        pairs = []
+        seen: set[tuple[date, date | None]] = set()
+        for p in self.pairs:
+            ret = p.return_date if rt else None
+            if (p.outbound, ret) in seen:
+                continue
+            seen.add((p.outbound, ret))
+            if not rt and p.return_date is not None:
+                pairs.append(db.DatePair(outbound=p.outbound, enabled=p.enabled))  # a new pair
+            else:
+                pairs.append(p)
+        name = self.name_edit.text().strip() or (
+            f"{'/'.join(self.origins.codes)} → {'/'.join(self.destinations.codes)}"
+        )
+        currency = self.currency.currentText().strip().upper()[:3] or "CHF"
+        base = self.editing
+        return db.Watch(
+            id=base.id if base else None,
+            created_at=base.created_at if base else None,
+            enabled=base.enabled if base else True,
+            name=name,
+            origins=list(self.origins.codes),
+            destinations=list(self.destinations.codes),
+            trip_type=TripType.ROUND_TRIP if rt else TripType.ONE_WAY,
+            adults=self.adults.value(),
+            travel_class=TravelClass(self.cabin.currentData()),
+            max_stops=MaxStops(self.stops.currentData()),
+            currency=currency,
+            rules=self.rules(),
+            date_pairs=pairs,
+        )
+
+    def _save(self) -> None:
+        if not self.can_save():
+            self._validate()
+            self.go(0 if not self.step_valid(0) else 1)
+            return
+        self.saved = self.store.save_watch(self.result_watch())
+        self.accept()

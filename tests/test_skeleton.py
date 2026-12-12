@@ -23,6 +23,21 @@ MODULES = [
     "flightwatch.ui",
     "flightwatch.ui.main_window",
     "flightwatch.ui.tray",
+    "flightwatch.ui.theme",
+    "flightwatch.ui.icons",
+    "flightwatch.ui.widgets",
+    "flightwatch.ui.tasks",
+    "flightwatch.ui.store",
+    "flightwatch.ui.sidebar",
+    "flightwatch.ui.dashboard",
+    "flightwatch.ui.watch_detail",
+    "flightwatch.ui.watch_dialog",
+    "flightwatch.ui.alerts_view",
+    "flightwatch.ui.settings_view",
+    "flightwatch.ui.wizard",
+    "flightwatch.airports",
+    "flightwatch.datepairs",
+    "flightwatch.summary",
     "flightwatch.resources",
 ]
 
@@ -36,6 +51,9 @@ QT_FREE_MODULES = [
     "flightwatch.alerts",
     "flightwatch.autostart",
     "flightwatch.debug",
+    "flightwatch.airports",
+    "flightwatch.datepairs",
+    "flightwatch.summary",
 ]
 
 
