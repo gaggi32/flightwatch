@@ -1,0 +1,5 @@
+{
+  "search_metadata": {"id": "fake0000000000000000003", "status": "Success", "google_flights_url": "https://www.google.com/travel/flights?hl=en&tfs=FAKE-NONE"},
+  "search_parameters": {"engine": "google_flights"},
+  "error": "Google Flights hasn't returned any results for this query."
+}

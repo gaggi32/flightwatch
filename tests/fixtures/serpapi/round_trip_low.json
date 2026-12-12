@@ -1,0 +1,61 @@
+{
+  "search_metadata": {
+    "id": "fake0000000000000000001",
+    "status": "Success",
+    "created_at": "2026-12-01 08:00:00 UTC",
+    "total_time_taken": 2.1,
+    "google_flights_url": "https://www.google.com/travel/flights?hl=en&tfs=FAKE-ZRH-UIO"
+  },
+  "search_parameters": {
+    "engine": "google_flights",
+    "departure_id": "ZRH",
+    "arrival_id": "UIO,GYE",
+    "outbound_date": "2027-07-03",
+    "return_date": "2027-07-31",
+    "currency": "CHF",
+    "hl": "en"
+  },
+  "best_flights": [
+    {
+      "flights": [
+        {"departure_airport": {"id": "ZRH"}, "arrival_airport": {"id": "MAD"}, "duration": 150, "airline": "Iberia", "flight_number": "IB 3471"},
+        {"departure_airport": {"id": "MAD"}, "arrival_airport": {"id": "UIO"}, "duration": 690, "airline": "Iberia", "flight_number": "IB 6461"}
+      ],
+      "layovers": [{"duration": 135, "id": "MAD"}],
+      "total_duration": 975,
+      "price": 1180,
+      "type": "Round trip"
+    },
+    {
+      "flights": [
+        {"departure_airport": {"id": "ZRH"}, "arrival_airport": {"id": "AMS"}, "duration": 105, "airline": "KLM", "flight_number": "KL 1958"},
+        {"departure_airport": {"id": "AMS"}, "arrival_airport": {"id": "GYE"}, "duration": 720, "airline": "KLM", "flight_number": "KL 755"}
+      ],
+      "total_duration": 950,
+      "price": 1245,
+      "type": "Round trip"
+    }
+  ],
+  "other_flights": [
+    {
+      "flights": [
+        {"departure_airport": {"id": "ZRH"}, "arrival_airport": {"id": "BOG"}, "duration": 660, "airline": "Avianca", "flight_number": "AV 25"},
+        {"departure_airport": {"id": "BOG"}, "arrival_airport": {"id": "UIO"}, "duration": 95, "airline": "LATAM", "flight_number": "LA 3920"}
+      ],
+      "total_duration": 1010,
+      "price": 1094,
+      "type": "Round trip"
+    },
+    {
+      "flights": [{"departure_airport": {"id": "ZRH"}, "arrival_airport": {"id": "UIO"}, "duration": 800, "airline": "Fake Air"}],
+      "total_duration": 800,
+      "type": "Round trip"
+    }
+  ],
+  "price_insights": {
+    "lowest_price": 1094,
+    "price_level": "low",
+    "typical_price_range": [1250, 1700],
+    "price_history": [[1764547200, 1300], [1764633600, 1094]]
+  }
+}

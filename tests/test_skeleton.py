@@ -23,7 +23,12 @@ MODULES = [
 ]
 
 # CLAUDE.md: business logic must stay importable without Qt.
-QT_FREE_MODULES = ["flightwatch.config", "flightwatch.db", "flightwatch.checker"]
+QT_FREE_MODULES = [
+    "flightwatch.config",
+    "flightwatch.db",
+    "flightwatch.checker",
+    "flightwatch.serpapi_client",
+]
 
 
 def test_version_is_a_string() -> None:

@@ -1,0 +1,16 @@
+{
+  "search_metadata": {
+    "id": "fake0000000000000000002",
+    "status": "Success",
+    "google_flights_url": "https://www.google.com/travel/flights?hl=en&tfs=FAKE-ZRH-LIS"
+  },
+  "search_parameters": {"engine": "google_flights", "departure_id": "ZRH", "arrival_id": "LIS", "type": "2"},
+  "best_flights": [
+    {
+      "flights": [{"departure_airport": {"id": "ZRH"}, "arrival_airport": {"id": "LIS"}, "duration": 175, "airline": "SWISS"}],
+      "total_duration": 175,
+      "price": 139.6
+    }
+  ],
+  "price_insights": {"lowest_price": 140, "price_level": "Typical", "typical_price_range": [110, 190]}
+}

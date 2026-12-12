@@ -1,0 +1,7 @@
+{
+  "search_metadata": {"id": "fake0000000000000000004", "status": "Success"},
+  "other_flights": [
+    {"flights": [{"airline": "Edelweiss", "duration": 120}, {"airline": "TAP Air Portugal", "duration": 90}], "price": 310},
+    {"flights": [{"airline": "easyJet", "duration": 170}], "total_duration": 170, "price": 325}
+  ]
+}
