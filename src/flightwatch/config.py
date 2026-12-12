@@ -26,11 +26,17 @@ DB_FILE = "flightwatch.db"
 KEYRING_SERVICE = APP_NAME
 KEYRING_USER = "serpapi_api_key"
 DEFAULT_NTFY_SERVER = "https://ntfy.sh"
+DATA_DIR_ENV = "FLIGHTWATCH_DATA_DIR"
 
 
 def data_dir() -> Path:
-    """Folder for the user's settings and database (created if missing)."""
-    path = Path(platformdirs.user_data_dir(APP_NAME, appauthor=False))
+    """Folder for the user's settings and database (created if missing).
+
+    ``FLIGHTWATCH_DATA_DIR`` overrides it, e.g. to try a build without
+    touching your real watches.
+    """
+    override = os.environ.get(DATA_DIR_ENV)
+    path = Path(override or platformdirs.user_data_dir(APP_NAME, appauthor=False))
     path.mkdir(parents=True, exist_ok=True)
     return path
 

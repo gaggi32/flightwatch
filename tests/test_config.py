@@ -100,10 +100,17 @@ def test_data_dir_uses_platformdirs(monkeypatch, tmp_path: Path) -> None:
         calls.append((name, appauthor))
         return str(tmp_path / "FlightWatch")
 
+    monkeypatch.delenv(config.DATA_DIR_ENV, raising=False)
     monkeypatch.setattr(config.platformdirs, "user_data_dir", fake_user_data_dir)
     assert config.default_db_path() == tmp_path / "FlightWatch" / "flightwatch.db"
     assert (tmp_path / "FlightWatch").is_dir()
     assert calls[0][0] == "FlightWatch"
+
+
+def test_data_dir_env_override(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setenv(config.DATA_DIR_ENV, str(tmp_path / "trial"))
+    assert config.default_settings_path() == tmp_path / "trial" / "settings.json"
+    assert (tmp_path / "trial").is_dir()
 
 
 def test_alert_rules_defaults_and_round_trip() -> None:
