@@ -39,6 +39,9 @@ pytest
   `python scripts/build_icons.py`. Change the drawing there, run it, commit
   all three files.
 - `src/flightwatch/resources/airports.json`: see "Airport data" in the README.
+- `docs/screenshots/*.png`: rendered from made-up demo data by
+  `python scripts/take_screenshots.py` (offscreen, no network, your own data
+  and key untouched). Re-run it after visible UI changes and commit the PNGs.
 - `src/flightwatch/_version.py`: written from the release tag during a
   release build, never committed.
 

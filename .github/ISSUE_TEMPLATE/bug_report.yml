@@ -1,0 +1,67 @@
+name: Bug report
+description: Something in FlightWatch does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this.
+
+        **Never paste your SerpApi key or your ntfy topic here.** Check logs and
+        screenshots for them before you attach anything.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+      placeholder: |
+        1. Added a watch from ZRH to LIS with two date pairs
+        2. Clicked "Check now"
+        3. Expected a price, got "Checks failing" instead
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: FlightWatch version
+      description: Shown at the bottom of the sidebar, e.g. v0.1.0.
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - macOS
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: os-version
+    attributes:
+      label: OS version
+      placeholder: e.g. Windows 11 24H2, macOS 15.2, Ubuntu 24.04
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run FlightWatch?
+      options:
+        - Release download (zip)
+        - From source (python -m flightwatch)
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        The end of `flightwatch.log`, if it shows an error. It is in your data folder:
+        Windows `%LOCALAPPDATA%\FlightWatch`, macOS `~/Library/Application Support/FlightWatch`,
+        Linux `~/.local/share/FlightWatch`.
+      render: text
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Optional. Drag images here.

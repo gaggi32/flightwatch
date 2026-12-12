@@ -6,8 +6,12 @@ PC and phone when a price is worth booking. Prices come from
 [SerpApi](https://serpapi.com/google-flights-api); phone alerts go through
 [ntfy](https://ntfy.sh).
 
-> Status: early development. See [docs/SPEC.md](docs/SPEC.md) for the full
-> plan.
+> Status: first release (0.1.0). Windows, macOS and Linux. See
+> [CHANGELOG.md](CHANGELOG.md) for what changed and
+> [docs/SPEC.md](docs/SPEC.md) for the full design.
+
+![Dashboard: one card per watch with the current best price, the change since
+the last check, Google's price rating and a sparkline](docs/screenshots/dashboard.png)
 
 ## Features
 - Watches with several departure and destination airports and as many date
@@ -25,14 +29,40 @@ PC and phone when a price is worth booking. Prices come from
 - Dark and light theme, first-run setup wizard, runs from the system tray
 
 ## Screens
-- **Dashboard**: searches used this cycle, days until the reset, pause and
-  resume, one card per watch.
+- **Dashboard** (above): searches used this cycle, days until the reset,
+  pause and resume, one card per watch.
 - **Watch detail**: click a card. Chart, recent checks, "Check now" (shows
   how many searches it costs), edit, delete, pause the watch.
+
+  ![Watch detail: price history chart with the target line and Google's
+  typical range, above a table of recent checks](docs/screenshots/watch-detail.png)
+- **Add / edit watch**: four steps (route, dates, travellers, alerts). The
+  footer shows how often each date pair will be checked as you add dates.
+
+  ![The dates step of the watch dialog, with generated date
+  pairs](docs/screenshots/watch-dialog.png)
 - **Alerts**: every alert sent, filtered by watch, kind or text.
   Double-click an alert to open its Google Flights search.
+
+  ![Alert history with filters](docs/screenshots/alerts.png)
 - **Settings**: SerpApi key (with a free "Test key" check), budget, quiet
   hours, ntfy, theme, start with the system, minimise to tray.
+
+  ![Settings: SerpApi key, search budget and quiet hours](docs/screenshots/settings.png)
+
+The screenshots use made-up demo data. `python scripts/take_screenshots.py`
+renders them again (add `--theme light` for the light theme).
+
+## Getting started
+1. Download FlightWatch (see [Download](#download)) or
+   [run it from source](#run-from-source).
+2. Start it. The first-run wizard asks for your SerpApi key (below), tests
+   it and optionally sets up phone alerts.
+3. Add a watch: departure and destination airports, one or more date pairs,
+   travellers and the alerts you want. Sensible alert defaults are on.
+4. Leave FlightWatch running. Closing the window keeps it in the system tray,
+   and Settings > "Start with system" starts it when you log in. Checks are
+   spread over the month so your search budget lasts until it resets.
 
 ## Get a SerpApi key
 Create a free account at [serpapi.com](https://serpapi.com/users/sign_up)
@@ -122,9 +152,28 @@ and `countries.csv` from there and run
 `python scripts/build_airports.py airports.csv countries.csv`.
 
 ## Privacy
-Your data stays on your computer. The app only sends requests to SerpApi
-and, if you set it up, to your ntfy server. Your SerpApi key is kept in the
-system keyring, never in a plain file.
+FlightWatch has no account, no server of its own and no analytics or
+telemetry. Your data stays on your computer:
+
+- **Watches, prices and alert history** are stored in a SQLite database in
+  your user data folder (Windows `%LOCALAPPDATA%\FlightWatch`, macOS
+  `~/Library/Application Support/FlightWatch`, Linux
+  `~/.local/share/FlightWatch`), next to the settings file and a log.
+- **Your SerpApi key** is kept in the system keyring (Windows Credential
+  Manager, macOS Keychain, Secret Service on Linux), never in a plain file,
+  and is never written to the log.
+
+The app sends requests to two places only:
+
+- **SerpApi**, for each price check and for "Test key": the airports,
+  dates, number of travellers, cabin, stops and currency of the search, with
+  your API key. See [SerpApi's privacy policy](https://serpapi.com/privacy).
+- **Your ntfy server**, only if you set up phone alerts: the alert text and
+  the Google Flights link. On the public ntfy.sh server anyone who knows
+  your topic name can read these messages, so pick a hard-to-guess topic or
+  use your own server.
+
+Links you click (Google Flights, SerpApi, ntfy help) open in your browser.
 
 ## License
 [MIT](LICENSE)

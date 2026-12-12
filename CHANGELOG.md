@@ -1,0 +1,47 @@
+# Changelog
+
+All notable changes to FlightWatch are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.1.0] - not yet released
+
+The first release.
+
+### Added
+- Watches with one or more departure and destination airports, round trip or
+  one way, as many date pairs as you like, travellers, cabin class, maximum
+  stops and currency. Generate date pairs such as "every Saturday in July
+  with a 4-week stay".
+- Airport autocomplete from a bundled list of about 4,000 airports
+  (OurAirports, public domain).
+- Prices from Google Flights through SerpApi. Checks are spread over the
+  month so your search budget lasts until it resets; you set the plan size,
+  the budget, the billing day and the shortest interval. The add/edit dialog
+  shows the resulting check interval as you add dates.
+- Restarting the app or waking the computer never spends searches twice:
+  overdue checks run once, not as a backlog.
+- Alerts for a target price, price drops, Google's "low" rating, new
+  all-time lows, price rises (off by default) and problems (budget almost
+  used up, invalid key, three failed checks in a row). The same alert for the
+  same price never comes twice.
+- Desktop notifications from the tray icon (click to open the watch) and
+  phone notifications through ntfy, with a test button for each. Optional
+  quiet hours hold alerts and send one summary afterwards.
+- Dashboard with a card per watch (price, change, Google rating, next check,
+  sparkline), price history chart per date pair with target line and
+  Google's typical range, sortable table of checks with CSV export, and an
+  alert history with filters.
+- Dark and light theme, first-run wizard, system tray with "Check all now"
+  and pause, start with the system on Windows, macOS and Linux.
+- Builds for Windows, macOS and Linux, attached to each GitHub release with
+  SHA-256 checksums.
+
+### Security
+- The SerpApi key is kept in the system keyring and never written to a file,
+  including the app's log.
+
+[Unreleased]: https://github.com/gaggi32/flightwatch/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/gaggi32/flightwatch/releases/tag/v0.1.0

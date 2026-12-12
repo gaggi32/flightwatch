@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: SerpApi account or billing
+    url: https://serpapi.com/
+    about: Questions about your SerpApi key, plan or search quota go to SerpApi.
+  - name: ntfy phone notifications
+    url: https://docs.ntfy.sh/
+    about: Help with the ntfy app, topics and servers.
