@@ -6,6 +6,12 @@ All notable changes to FlightWatch are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-12
+
+### Changed
+- Smaller Linux download: the Linux build drops debug symbols and the unused
+  GTK theme plugin with its libraries.
+
 ## [1.0.0] - 2026-12-12
 
 The first stable release.
@@ -45,5 +51,6 @@ The first stable release.
 - The SerpApi key is kept in the system keyring and never written to a file,
   including the app's log.
 
-[Unreleased]: https://github.com/gaggi32/flightwatch/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/gaggi32/flightwatch/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/gaggi32/flightwatch/releases/tag/v1.0.1
 [1.0.0]: https://github.com/gaggi32/flightwatch/releases/tag/v1.0.0

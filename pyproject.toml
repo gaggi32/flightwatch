@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "flightwatch"
-version = "1.0.0"
+version = "1.0.1"
 description = "Desktop app that watches Google Flights prices via SerpApi and alerts you on PC and phone."
 readme = "README.md"
 license = "MIT"

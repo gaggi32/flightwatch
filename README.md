@@ -6,7 +6,7 @@ PC and phone when a price is worth booking. Prices come from
 [SerpApi](https://serpapi.com/google-flights-api); phone alerts go through
 [ntfy](https://ntfy.sh).
 
-> Status: first stable release (1.0.0). Windows, macOS and Linux. See
+> Status: stable (1.0.1). Windows, macOS and Linux. See
 > [CHANGELOG.md](CHANGELOG.md) for what changed and
 > [docs/SPEC.md](docs/SPEC.md) for the full design.
 
