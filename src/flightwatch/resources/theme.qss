@@ -292,6 +292,10 @@ QCalendarWidget QAbstractItemView {
     outline: none;
 }
 QCalendarWidget QAbstractItemView:disabled { color: @text_faint; }
+/* the general QTableView rules below would pad and underline every day */
+QCalendarWidget QTableView::item { padding: 0; border: none; border-radius: 6px; }
+QCalendarWidget QTableView::item:hover { background: @surface_hover; }
+QCalendarWidget QTableView::item:selected { background: @accent; color: @on_accent; }
 
 /* ---------- progress ---------- */
 

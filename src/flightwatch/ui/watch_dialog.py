@@ -13,9 +13,10 @@ from dataclasses import replace
 from datetime import date, timedelta
 
 from PySide6.QtCore import QDate, QSize, QStringListModel, Qt, Signal
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtGui import QColor, QKeyEvent, QTextCharFormat
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCalendarWidget,
     QCheckBox,
     QComboBox,
     QCompleter,
@@ -24,11 +25,13 @@ from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
     QHBoxLayout,
+    QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSpinBox,
     QStackedWidget,
     QToolButton,
@@ -73,7 +76,35 @@ def date_edit(value: date, minimum: date) -> QDateEdit:
     edit.setDisplayFormat("ddd d MMM yyyy")
     edit.setMinimumDate(qdate(minimum))
     edit.setMinimumWidth(150)
+    style_calendar(edit.calendarWidget())
     return edit
+
+
+def style_calendar(cal: QCalendarWidget) -> None:
+    """A clean month grid: short day names, no week numbers or grid, theme colours."""
+    pal = theme.current()
+    cal.setVerticalHeaderFormat(QCalendarWidget.VerticalHeaderFormat.NoVerticalHeader)
+    cal.setHorizontalHeaderFormat(QCalendarWidget.HorizontalHeaderFormat.ShortDayNames)
+    cal.setFirstDayOfWeek(Qt.DayOfWeek.Monday)
+    cal.setGridVisible(False)
+    cal.setMinimumSize(300, 260)
+    days = QTextCharFormat()
+    days.setForeground(QColor(pal.text))
+    for day in Qt.DayOfWeek:
+        if day != Qt.DayOfWeek(0):
+            cal.setWeekdayTextFormat(day, days)  # no red weekends
+    header = QTextCharFormat()
+    header.setForeground(QColor(pal.text_muted))
+    header.setFontPointSize(8)
+    cal.setHeaderTextFormat(header)
+    for name, icon_name in (
+        ("qt_calendar_prevmonth", "chevron_left"),
+        ("qt_calendar_nextmonth", "chevron_right"),
+    ):
+        nav = cal.findChild(QToolButton, name)
+        if nav is not None:
+            nav.setIcon(icons.icon(icon_name, pal.text, 16))
+            nav.setIconSize(QSize(16, 16))
 
 
 # --- airports ------------------------------------------------------------------------
@@ -242,11 +273,13 @@ class PairRow(QWidget):
         self.check.setChecked(pair.enabled)
         self.check.setToolTip("Check these dates")
         self.check.toggled.connect(self._on_toggle)
-        text = label(datepairs.label(pair.outbound, pair.return_date))
+        text = label(pair_dates(pair.outbound, pair.return_date))
         past = pair.outbound < today
-        note = label("in the past" if past else "", "caption")
         if past:
+            note = label("in the past", "caption")
             theme.set_prop(note, "tone", "bad")
+        else:
+            note = label(stay_text(pair.outbound, pair.return_date), "caption")
         remove = QToolButton()
         remove.setObjectName("iconButton")
         remove.setProperty("variant", "ghost")
@@ -254,13 +287,36 @@ class PairRow(QWidget):
         remove.setToolTip("Remove")
         remove.setCursor(Qt.CursorShape.PointingHandCursor)
         remove.clicked.connect(lambda: self.removed.emit(self.pair))
-        layout = hbox(self.check, text, note, None, remove, spacing=SPACE)
-        layout.setContentsMargins(SPACE, 2, 2, 2)
+        layout = hbox(self.check, text, None, note, remove, spacing=SPACE)
+        layout.setContentsMargins(SPACE, 0, 4, 0)
         self.setLayout(layout)
 
     def _on_toggle(self, on: bool) -> None:
         self.pair.enabled = on
         self.toggled.emit()
+
+
+def pair_dates(outbound: date, return_date: date | None) -> str:
+    """The dates part of ``datepairs.label`` (without the stay)."""
+    return datepairs.label(outbound, return_date).split(" · ")[0]
+
+
+def stay_text(outbound: date, return_date: date | None) -> str:
+    if return_date is None:
+        return "one way"
+    nights = (return_date - outbound).days
+    return "1 night" if nights == 1 else f"{nights} nights"
+
+
+def field(caption: str | QLabel, widget: QWidget) -> QWidget:
+    """A small caption above an input, as one widget so both hide together."""
+    box = QWidget()
+    col = QVBoxLayout(box)
+    col.setContentsMargins(0, 0, 0, 0)
+    col.setSpacing(4)
+    col.addWidget(caption if isinstance(caption, QLabel) else label(caption, "caption"))
+    col.addWidget(widget)
+    return box
 
 
 # --- dialog -------------------------------------------------------------------------------
@@ -416,28 +472,19 @@ class WatchDialog(QDialog):
             "Each date pair costs one search per check. Fewer pairs are checked more often.",
         )
         start = self.today + timedelta(days=30)
+
+        # One card, two ways to add dates: a single pair or a weekly series.
+        add = Card()
+        add.body.setSpacing(2 * SPACE)
+        self.date_mode = Segmented([("Specific dates", "single"), ("Every week", "weekly")])
+        add.body.addWidget(self.date_mode)
+
         self.out_edit = date_edit(start, self.today)
         self.ret_edit = date_edit(start + timedelta(days=14), self.today)
-        self.add_pair_button = button("Add dates", None, "plus")
-        self.ret_caption = label("Return", "caption")
-        one = QHBoxLayout()
-        one.setSpacing(SPACE)
-        for caption, w in (
-            (label("Outbound", "caption"), self.out_edit),
-            (self.ret_caption, self.ret_edit),
-        ):
-            col = QVBoxLayout()
-            col.setSpacing(4)
-            col.addWidget(caption)
-            col.addWidget(w)
-            one.addLayout(col)
-        one.addWidget(self.add_pair_button, 0, Qt.AlignmentFlag.AlignBottom)
-        one.addStretch(1)
-        layout.addLayout(one)
+        self.ret_field = field("Return", self.ret_edit)
+        single = QWidget()
+        single.setLayout(hbox(field("Outbound", self.out_edit), self.ret_field, None))
 
-        gen = Card()
-        gen.body.setSpacing(SPACE)
-        gen.body.addWidget(label("Generate dates", "h3"))
         self.gen_weekday = QComboBox()
         self.gen_weekday.addItems(datepairs.WEEKDAYS)
         self.gen_weekday.setCurrentIndex(5)
@@ -448,36 +495,63 @@ class WatchDialog(QDialog):
         self.gen_stay.setValue(2)
         self.gen_unit = QComboBox()
         self.gen_unit.addItems(["weeks", "days"])
-        self.gen_button = button("Generate", None, "calendar")
-        self.stay_label = label("with a stay of")
-        row1 = hbox(
-            label("Every"),
-            self.gen_weekday,
-            label("from"),
-            self.gen_from,
-            label("to"),
-            self.gen_to,
-            None,
+        stay = QWidget()
+        stay.setLayout(hbox(self.gen_stay, self.gen_unit, spacing=4))
+        self.stay_field = field("Stay", stay)
+        weekly = QWidget()
+        weekly.setLayout(
+            hbox(
+                field("Every", self.gen_weekday),
+                field("From", self.gen_from),
+                field("Until", self.gen_to),
+                self.stay_field,
+                None,
+                spacing=12,
+            )
         )
-        row2 = hbox(self.stay_label, self.gen_stay, self.gen_unit, None, self.gen_button)
-        gen.body.addLayout(row1)
-        gen.body.addLayout(row2)
-        layout.addWidget(gen)
+        self.date_inputs = QStackedWidget()
+        self.date_inputs.addWidget(single)
+        self.date_inputs.addWidget(weekly)
+        self.date_inputs.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        add.body.addWidget(self.date_inputs)
+
+        # What the button will add, then the button itself.
+        self.add_preview = label("", "caption", wrap=True)
+        self.add_pair_button = button("Add", "primary", "plus")
+        self.gen_button = self.add_pair_button  # one button for both modes
+        footer = QHBoxLayout()
+        footer.setSpacing(2 * SPACE)
+        footer.addWidget(self.add_preview, 1)
+        footer.addWidget(self.add_pair_button)
+        add.body.addLayout(footer)
+        layout.addWidget(add)
 
         self.pair_list = QListWidget()
         self.pair_list.setObjectName("pairList")
         self.pair_list.setSelectionMode(QListWidget.SelectionMode.NoSelection)
-        self.pair_list.setMinimumHeight(180)
+        self.pair_list.setMinimumHeight(200)
         self.pair_count = label("", "caption")
+        self.pairs_empty = label(
+            "No dates yet. Pick a pair above, or add a weekly series.", "muted", wrap=True
+        )
+        self.pairs_empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.dates_error = label("", "error", wrap=True)
-        clear = button("Remove all", "ghost")
-        clear.clicked.connect(self._clear_pairs)
-        layout.addLayout(hbox(label("Date pairs", "h3"), self.pair_count, None, clear))
+        self.clear_button = button("Remove all", "ghost")
+        self.clear_button.clicked.connect(self._clear_pairs)
+        layout.addSpacing(SPACE)
+        layout.addLayout(hbox(label("Date pairs", "h3"), self.pair_count, None, self.clear_button))
         layout.addWidget(self.pair_list, 1)
+        layout.addWidget(self.pairs_empty, 1)
         layout.addWidget(self.dates_error)
-        self.add_pair_button.clicked.connect(self._add_pair)
-        self.gen_button.clicked.connect(self._generate)
+
+        self.date_mode.changed.connect(self._on_date_mode)
+        self.add_pair_button.clicked.connect(self._add_clicked)
         self.out_edit.dateChanged.connect(self._out_changed)
+        for edit in (self.ret_edit, self.gen_from, self.gen_to):
+            edit.dateChanged.connect(self._update_add_preview)
+        self.gen_weekday.currentIndexChanged.connect(self._update_add_preview)
+        self.gen_stay.valueChanged.connect(self._update_add_preview)
+        self.gen_unit.currentIndexChanged.connect(self._update_add_preview)
         return page
 
     def _travel_page(self) -> QWidget:
@@ -640,14 +714,68 @@ class WatchDialog(QDialog):
 
     def _on_trip_changed(self, _value: object = None, validate: bool = True) -> None:
         rt = self.round_trip
-        for w in (self.ret_edit, self.ret_caption, self.stay_label, self.gen_stay, self.gen_unit):
+        for w in (self.ret_field, self.stay_field):
             w.setVisible(rt)
+        self._update_add_preview()
         if validate:
             self._render_pairs()
 
     def _out_changed(self, value: QDate) -> None:
         if self.ret_edit.date() < value:
             self.ret_edit.setDate(value.addDays(7))
+        self._update_add_preview()
+
+    @property
+    def weekly_mode(self) -> bool:
+        return self.date_mode.value() == "weekly"
+
+    def _on_date_mode(self, _value: object = None) -> None:
+        self.date_inputs.setCurrentIndex(1 if self.weekly_mode else 0)
+        self._update_add_preview()
+
+    def _add_clicked(self) -> None:
+        if self.weekly_mode:
+            self._generate()
+        else:
+            self._add_pair()
+
+    def _weekly_pairs(self) -> list[datepairs.Pair]:
+        stay: int | None = None
+        if self.round_trip:
+            stay = self.gen_stay.value() * (7 if self.gen_unit.currentText() == "weeks" else 1)
+        return datepairs.every_weekday(
+            self.gen_weekday.currentIndex(),
+            pydate(self.gen_from.date()),
+            pydate(self.gen_to.date()),
+            stay,
+            today=self.today,
+        )
+
+    def _update_add_preview(self, _value: object = None) -> None:
+        """Say what the Add button will add, so nothing surprises."""
+        if self.weekly_mode:
+            pairs = self._weekly_pairs()
+            day = self.gen_weekday.currentText()
+            if not pairs:
+                text = f"No {day} between these dates."
+            else:
+                first, last = pairs[0][0], pairs[-1][0]
+                span = f"{first.day} {first:%b} – {last.day} {last:%b} {last.year}"
+                stay = f", {stay_text(*pairs[0])} each" if self.round_trip else ""
+                count = "1 " + day if len(pairs) == 1 else f"{len(pairs)} {day}s"
+                text = f"{count}, {span}{stay}"
+            self.add_pair_button.setText(
+                "Add 1 pair" if len(pairs) == 1 else f"Add {len(pairs)} pairs"
+            )
+            self.add_pair_button.setEnabled(bool(pairs))
+        else:
+            out = pydate(self.out_edit.date())
+            ret = pydate(self.ret_edit.date()) if self.round_trip else None
+            error = datepairs.validate(out, ret, round_trip=self.round_trip, today=self.today)
+            text = error or f"{pair_dates(out, ret)} · {stay_text(out, ret)}"
+            self.add_pair_button.setText("Add pair")
+            self.add_pair_button.setEnabled(not error)
+        self.add_preview.setText(text)
 
     def _add_pair(self) -> None:
         out = pydate(self.out_edit.date())
@@ -659,16 +787,7 @@ class WatchDialog(QDialog):
         self._merge([(out, ret)])
 
     def _generate(self) -> None:
-        stay: int | None = None
-        if self.round_trip:
-            stay = self.gen_stay.value() * (7 if self.gen_unit.currentText() == "weeks" else 1)
-        new = datepairs.every_weekday(
-            self.gen_weekday.currentIndex(),
-            pydate(self.gen_from.date()),
-            pydate(self.gen_to.date()),
-            stay,
-            today=self.today,
-        )
+        new = self._weekly_pairs()
         if not new:
             self.dates_error.setText("No such weekday in that range.")
             return
@@ -705,6 +824,10 @@ class WatchDialog(QDialog):
             item.setSizeHint(QSize(0, 40))
             self.pair_list.addItem(item)
             self.pair_list.setItemWidget(item, row)
+        has_pairs = bool(self.pairs)
+        self.pair_list.setVisible(has_pairs)
+        self.pairs_empty.setVisible(not has_pairs)
+        self.clear_button.setVisible(has_pairs)
         self._validate()
 
     def active_pairs(self) -> list[db.DatePair]:
@@ -734,11 +857,11 @@ class WatchDialog(QDialog):
 
     def _validate(self) -> None:
         self.route_error.setText(self.route_error_text())
-        dates_error = self.dates_error_text()
-        self.dates_error.setText(dates_error)
+        # With no pairs the empty-list hint already says what to do.
+        self.dates_error.setText(self.dates_error_text() if self.pairs else "")
         n = len(self.pairs)
         self.pair_count.setText(
-            f"{n} pair{'s' if n != 1 else ''}, {len(self.active_pairs())} active"
+            f"{n} pair{'s' if n != 1 else ''}, {len(self.active_pairs())} active" if n else ""
         )
         exclude = self.editing.id if self.editing else None
         enabled = self.editing.enabled if self.editing else True
@@ -769,7 +892,7 @@ class WatchDialog(QDialog):
             return
         self.stack.setCurrentIndex(step)
         self._update_buttons()
-        first = [self.origins.input, self.out_edit, self.adults, self.target_toggle][step]
+        first = [self.origins.input, self.date_mode, self.adults, self.target_toggle][step]
         first.setFocus()
 
     def _update_buttons(self) -> None:
