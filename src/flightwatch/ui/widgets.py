@@ -532,8 +532,13 @@ class EmptyState(QFrame):
         super().__init__(parent)
         self.setObjectName("emptyState")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        layout = vbox(margins=5 * SPACE, spacing=SPACE)
-        layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        # The text sits in a column of fixed maximum width that fills it, so the
+        # wrapped label gets a real width and asks for enough height (a label
+        # centred by layout alignment gets its one-line size and is clipped).
+        column = QWidget()
+        column.setMaximumWidth(420)
+        inner = vbox(spacing=SPACE)
+        inner.setContentsMargins(0, 0, 0, 0)
         self.icon = QLabel()
         self.icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.icon.setPixmap(icons.pixmap("plane", theme.current().accent, 32))
@@ -541,12 +546,20 @@ class EmptyState(QFrame):
         self.title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.text = label(text, "muted", wrap=True)
         self.text.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.text.setMaximumWidth(420)
         for w in (self.icon, self.title, self.text):
-            layout.addWidget(w, 0, Qt.AlignmentFlag.AlignHCenter)
+            inner.addWidget(w)
         if action is not None:
-            layout.addSpacing(SPACE)
-            layout.addWidget(action, 0, Qt.AlignmentFlag.AlignHCenter)
+            inner.addSpacing(SPACE)
+            inner.addWidget(action, 0, Qt.AlignmentFlag.AlignHCenter)
+        column.setLayout(inner)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        row.addWidget(column, 100)
+        row.addStretch(1)
+        layout = vbox(margins=5 * SPACE)
+        layout.addStretch(1)
+        layout.addLayout(row)
+        layout.addStretch(1)
         self.setLayout(layout)
 
 
