@@ -20,8 +20,11 @@ def test_tooltip_lists_lowest_prices_and_fits() -> None:
     assert tooltip_text(prices(1), paused=True).startswith("FlightWatch (paused)")
 
 
-def test_icon_is_drawn() -> None:
-    assert not app_icon().isNull()
+def test_app_icon_loads_from_resources() -> None:
+    icon = app_icon()
+    assert not icon.isNull()
+    sizes = {size.width() for size in icon.availableSizes()}
+    assert {16, 32, 256, 512} <= sizes  # crisp small sizes from the ICO, 512 from the PNG
 
 
 def test_menu_actions_emit_signals(qtbot: QtBot) -> None:

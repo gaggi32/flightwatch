@@ -1,44 +1,34 @@
 """Tray icon: lowest current price in the tooltip, menu and desktop toasts (SPEC 6, 7).
 
 Menu: Open, Check all now (with its search cost), Pause, Quit. Clicking a
-toast asks the app to open the watch it is about. The real app icons come in
-session 5; until then the icon is drawn here.
+toast asks the app to open the watch it is about.
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPainterPath, QPixmap
+from importlib import resources
+
+from PySide6.QtCore import Signal
+from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon, QWidget
 
 from flightwatch.db import CurrentPrice
 from flightwatch.summary import money
 
-ACCENT = QColor("#14b8a6")  # teal (SPEC 7)
 TOAST_MS = 10_000
 TOOLTIP_MAX = 127  # Windows cuts tray tooltips longer than this
 
 
 def app_icon() -> QIcon:
-    """A teal rounded square with a white paper plane."""
+    """The app icon from resources/ (drawn by scripts/build_icons.py).
+
+    The ICO holds hand-drawn 16-256 px images, so the tray stays crisp; the
+    512 px PNG covers large sizes.
+    """
+    folder = resources.files("flightwatch.resources")
     icon = QIcon()
-    for size in (16, 24, 32, 48, 64, 128, 256):
-        pixmap = QPixmap(size, size)
-        pixmap.fill(Qt.GlobalColor.transparent)
-        painter = QPainter(pixmap)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(ACCENT)
-        painter.drawRoundedRect(QRectF(0, 0, size, size), size * 0.22, size * 0.22)
-        s = size / 64
-        plane = QPainterPath(QPointF(14 * s, 32 * s))
-        for x, y in ((50 * s, 16 * s), (40 * s, 50 * s), (30 * s, 38 * s)):
-            plane.lineTo(x, y)
-        plane.closeSubpath()
-        painter.setBrush(QColor("white"))
-        painter.drawPath(plane)
-        painter.end()
-        icon.addPixmap(pixmap)
+    for name in ("icon.ico", "icon.png"):
+        icon.addFile(str(folder.joinpath(name)))
     return icon
 
 
