@@ -6,9 +6,9 @@ All notable changes to FlightWatch are listed here. The format follows
 
 ## [Unreleased]
 
-## [0.1.0] - not yet released
+## [1.0.0] - 2026-12-12
 
-The first release.
+The first stable release.
 
 ### Added
 - Watches with one or more departure and destination airports, round trip or
@@ -20,7 +20,9 @@ The first release.
 - Prices from Google Flights through SerpApi. Checks are spread over the
   month so your search budget lasts until it resets; you set the plan size,
   the budget, the billing day and the shortest interval. The add/edit dialog
-  shows the resulting check interval as you add dates.
+  shows the resulting check interval as you add dates. Once a day the app
+  asks SerpApi's free Account API how many searches are really left, so a
+  key also used elsewhere never runs the account dry.
 - Restarting the app or waking the computer never spends searches twice:
   overdue checks run once, not as a backlog.
 - Alerts for a target price, price drops, Google's "low" rating, new
@@ -43,5 +45,5 @@ The first release.
 - The SerpApi key is kept in the system keyring and never written to a file,
   including the app's log.
 
-[Unreleased]: https://github.com/gaggi32/flightwatch/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/gaggi32/flightwatch/releases/tag/v0.1.0
+[Unreleased]: https://github.com/gaggi32/flightwatch/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/gaggi32/flightwatch/releases/tag/v1.0.0
