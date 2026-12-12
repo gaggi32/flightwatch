@@ -88,7 +88,8 @@ Main window, left sidebar navigation:
 - Alerts: history list with filters.
 - Settings: SerpApi key (masked, "Test key" button), plan size and billing
   day, minimum interval, quiet hours, ntfy topic/server, theme, start with
-  system, minimise to tray on close, language (English first).
+  system, minimise to tray on close. The UI is English only (no language
+  setting).
 - First-run wizard: welcome, get a SerpApi key link, paste key, test it,
   optional ntfy setup, create first watch.
 

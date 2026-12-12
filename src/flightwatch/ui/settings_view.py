@@ -201,8 +201,6 @@ class SettingsPage(QWidget):
 
         # appearance and system
         self.theme_switch = Segmented([("Dark", "dark"), ("Light", "light")])
-        self.language = QComboBox()
-        self.language.addItem("English", "en")
         self.currency = QComboBox()
         self.currency.setEditable(True)
         self.currency.addItems(CURRENCIES)
@@ -210,7 +208,6 @@ class SettingsPage(QWidget):
         self.tray_toggle = Toggle()
         app_card, g = section("App")
         add_row(g, "Theme", self.theme_switch, "Applied right away.")
-        add_row(g, "Language", self.language, "More languages may come later.")
         add_row(g, "Default currency", self.currency, "For new watches.")
         add_row(g, "Start with the system", self.autostart, "Starts in the tray when you log in.")
         add_row(
