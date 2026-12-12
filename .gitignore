@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.python-version
+
+# Tooling caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Build / PyInstaller
+build/
+dist/
+*.zip
+*.sha256
+# Written from the release tag during the build (SPEC 9)
+src/flightwatch/_version.py
+
+# User data and secrets: never commit
+*.db
+*.sqlite
+*.sqlite3
+.env
+.env.*
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
