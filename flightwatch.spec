@@ -97,9 +97,51 @@ UNUSED_QT = (
 )
 
 
+# Linux: Qt's GTK platform theme plugin drags in the whole GTK 3 stack (about
+# 15-20 MB). The app draws itself with Fusion + QSS, so it is not needed; the
+# libraries below are the ones only that plugin uses (measured with readelf on
+# an Ubuntu 24.04 build). Matched on the file name's start.
+LINUX_GTK_ONLY = (
+    "libqgtk3",
+    "libgtk-3",
+    "libgdk-3",
+    "libgdk_pixbuf",
+    "libglycin",
+    "libcairo",
+    "libpango",
+    "libatk",
+    "libatspi",
+    "libepoxy",
+    "libharfbuzz",
+    "libpixman",
+    "libjpeg",
+    "libgraphite2",
+    "libfribidi",
+    "libthai",
+    "libdatrie",
+    "libbsd",
+    "libmd.",
+    "libXi.",
+    "libXext",
+    "libXrandr",
+    "libXrender",
+    "libXcursor",
+    "libXfixes",
+    "libXdmcp",
+    "libXau",
+    "libXinerama",
+    "libXdamage",
+    "libXcomposite",
+)
+
+
 def wanted(entry):
-    dest = entry[0].replace("\\", "/").lower()
-    return not any(part in dest for part in UNUSED_QT)
+    dest = entry[0].replace("\\", "/")
+    if any(part in dest.lower() for part in UNUSED_QT):
+        return False
+    if sys.platform.startswith("linux"):
+        return not dest.rsplit("/", 1)[-1].startswith(LINUX_GTK_ONLY)
+    return True
 
 
 a.binaries = [entry for entry in a.binaries if wanted(entry)]
@@ -114,6 +156,11 @@ elif sys.platform == "darwin":
 else:
     icon = None  # Linux executables carry no icon; the app sets its window icon itself
 
+# Linux: strip debug symbols from the bundled libraries (libpython alone shrinks
+# from about 29 MB to 4 MB). Windows binaries carry none; on macOS stripping
+# would break the code signatures.
+STRIP = sys.platform.startswith("linux")
+
 exe = EXE(
     pyz,
     a.scripts,
@@ -121,6 +168,7 @@ exe = EXE(
     exclude_binaries=True,
     name=APP_NAME,
     console=False,
+    strip=STRIP,
     upx=False,
     icon=icon,
     version=windows_version_info() if sys.platform == "win32" else None,
@@ -131,6 +179,7 @@ coll = COLLECT(
     a.binaries,
     a.datas,
     name=APP_NAME,
+    strip=STRIP,
     upx=False,
 )
 
