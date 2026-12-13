@@ -12,6 +12,9 @@ All notable changes to FlightWatch are listed here. The format follows
   AppImage for Linux.
 - On Linux, "Start with system" points at the AppImage file, so it keeps
   working when the app runs from an AppImage.
+- The hidden `--debug-check` (run on every release build) now also starts the
+  real HTTP client, so a build missing its CA certificates fails there instead
+  of every background check later.
 
 ## [1.0.1] - 2026-12-12
 

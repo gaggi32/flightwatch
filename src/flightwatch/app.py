@@ -257,6 +257,10 @@ def run_debug_check(app: QApplication, settings: config.Settings, fixture: Path 
     except (OSError, ValueError) as exc:
         _say(f"debug check: cannot read fixture: {exc}")
         return 2
+    problem = debug.network_problem()
+    if problem:
+        _say(f"debug check: real checks would fail, the HTTP client cannot start: {problem}")
+        return 3
     with tempfile.TemporaryDirectory(prefix="flightwatch-debug-") as tmp:
         path = Path(tmp) / "debug.db"
         conn = db.connect(path)

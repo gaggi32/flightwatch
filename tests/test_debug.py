@@ -53,3 +53,31 @@ def test_run_debug_check_end_to_end(qapp: QApplication, capsys: pytest.CaptureFi
     assert "no search spent" in out
     assert "alert [target]" in out and "alert [all_time_low]" in out
     assert out.count("[toast]") == 1  # one check, one grouped notification
+
+
+def test_network_problem_none_when_the_client_starts() -> None:
+    assert debug.network_problem() is None
+
+
+def test_network_problem_reports_missing_ca_bundle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A build that lost certifi's cacert.pem must fail the debug check."""
+    import certifi
+
+    monkeypatch.setattr(certifi, "where", lambda: str(tmp_path / "missing.pem"))
+    problem = debug.network_problem()
+    assert problem is not None and problem.startswith("FileNotFoundError")
+
+
+def test_run_debug_check_fails_without_ca_bundle(
+    qapp: QApplication,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import certifi
+
+    monkeypatch.setattr(certifi, "where", lambda: str(tmp_path / "missing.pem"))
+    assert app_module.run_debug_check(qapp, Settings(), None) == 3
+    assert "HTTP client cannot start" in capsys.readouterr().out

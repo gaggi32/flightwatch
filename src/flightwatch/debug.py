@@ -17,6 +17,8 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
+import httpx
+
 from flightwatch import db
 from flightwatch.config import AlertRules
 from flightwatch.serpapi_client import (
@@ -43,6 +45,19 @@ def load_fixture(path: Path | None = None) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise ValueError("the fixture must be a JSON object like a SerpApi response")
     return data
+
+
+def network_problem() -> str | None:
+    """Build (and close) the HTTP client real checks use, without sending anything.
+
+    This loads the bundled CA certificates, so a build or install that lost
+    them fails the debug check instead of every real check later.
+    """
+    try:
+        httpx.Client().close()
+    except Exception as exc:  # report whatever broke
+        return f"{type(exc).__name__}: {exc}"
+    return None
 
 
 class FixtureClient:
