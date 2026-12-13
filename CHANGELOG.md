@@ -6,6 +6,8 @@ All notable changes to FlightWatch are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-13
+
 ### Changed
 - Downloads are now installers instead of zips: a setup program for Windows
   (per-user, Start menu entry, uninstaller), a disk image for macOS and an
