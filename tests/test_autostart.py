@@ -33,6 +33,22 @@ def test_launch_command_starts_minimized() -> None:
 
 def test_launch_command_frozen(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.delenv("APPIMAGE", raising=False)
+    assert autostart.launch_command() == [sys.executable, "--minimized"]
+
+
+def test_launch_command_appimage(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The AppImage's mount point changes each run: start the .AppImage file itself."""
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setenv("APPIMAGE", "/home/me/Apps/FlightWatch.AppImage")
+    assert autostart.launch_command() == ["/home/me/Apps/FlightWatch.AppImage", "--minimized"]
+
+
+def test_launch_command_ignores_appimage_off_linux(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setenv("APPIMAGE", "/somewhere/FlightWatch.AppImage")
     assert autostart.launch_command() == [sys.executable, "--minimized"]
 
 

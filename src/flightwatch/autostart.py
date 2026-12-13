@@ -26,6 +26,11 @@ LINUX_FILE = "flightwatch.desktop"
 def launch_command() -> list[str]:
     """How the system should start the app: the frozen exe, or the windowless Python."""
     if getattr(sys, "frozen", False):  # PyInstaller build
+        # Inside an AppImage the exe sits in a temporary mount that changes each
+        # run; $APPIMAGE is the path of the .AppImage file itself.
+        appimage = os.environ.get("APPIMAGE")
+        if appimage and sys.platform.startswith("linux"):
+            return [appimage, MINIMIZED_FLAG]
         return [sys.executable, MINIMIZED_FLAG]
     python = Path(sys.executable)
     pythonw = python.with_name("pythonw.exe")
