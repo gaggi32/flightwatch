@@ -110,7 +110,11 @@ Workflows in .github/workflows:
   ruff, mypy, pytest (Linux uses QT_QPA_PLATFORM=offscreen).
 - release.yml: on release "published"; matrix windows-latest,
   macos-latest, ubuntu-latest; build with PyInstaller using
-  flightwatch.spec; zip as FlightWatch-<tag>-<os>.zip; generate SHA256
+  flightwatch.spec; package as an installer per OS with
+  scripts/package.py (Windows: Inno Setup FlightWatch-<tag>-windows-setup.exe,
+  per-user install; macOS: FlightWatch-<tag>-macos.dmg; Linux:
+  FlightWatch-<tag>-linux-x86_64.AppImage); smoke test the installed app;
+  generate SHA256
   checksums; upload to the release with softprops/action-gh-release@v2;
   permissions: contents: write. Version string in the app comes from the
   release tag (written into src/flightwatch/_version.py during the build).

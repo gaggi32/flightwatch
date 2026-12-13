@@ -15,7 +15,8 @@ The build plan is in docs/SESSIONS.md. Do only the session you are asked to do.
 - Secrets: keyring (the SerpApi key is never written to a plain file)
 - Scheduling: QTimer in the app process, no external scheduler
 - Phone alerts: ntfy.sh (HTTP POST)
-- Packaging: PyInstaller, one-folder build, zipped per OS
+- Packaging: PyInstaller, one-folder build, then an installer per OS
+  (Inno Setup .exe, macOS .dmg, Linux AppImage) via scripts/package.py
 - CI: GitHub Actions
 - Tests: pytest, pytest-qt; lint: ruff; types: mypy (non-strict)
 
@@ -39,7 +40,9 @@ src/flightwatch/
                      alerts_view, settings_view, wizard, sidebar, main_window),
                      plus theme.py, icons.py, widgets.py, store.py, tasks.py, tray.py
   resources/         theme.qss (@tokens filled by ui/theme.py), airports.json
-scripts/             build_airports.py (regenerates resources/airports.json)
+scripts/             build_airports.py (regenerates resources/airports.json),
+                     package.py (installer per OS), write_version.py, build_icons.py
+installer/           windows.iss (Inno Setup script)
 tests/
 .github/workflows/
 

@@ -1,18 +1,26 @@
 name: Release
 
 # Publishing a GitHub release (tag like v1.2.0) builds FlightWatch on all three
-# systems and attaches FlightWatch-<tag>-<os>.zip plus a .sha256 file to it.
+# systems and attaches an installer for each, plus a .sha256 file:
+#   FlightWatch-<tag>-windows-setup.exe, -macos.dmg, -linux-x86_64.AppImage
+# Run it by hand (Actions > Release > Run workflow) to build the installers as
+# workflow artifacts without touching any release.
 # Steps for maintainers: CONTRIBUTING.md, "Making a release".
 
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version to build as (nothing is released)
+        default: v0.0.0-test
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.event.release.tag_name }}
+  group: release-${{ github.event.release.tag_name || inputs.tag }}
   cancel-in-progress: false
 
 jobs:
@@ -33,8 +41,9 @@ jobs:
       run:
         shell: bash
     env:
-      TAG: ${{ github.event.release.tag_name }}
-      ASSET: FlightWatch-${{ github.event.release.tag_name }}-${{ matrix.label }}.zip
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      INNO_SETUP_URL: https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe
+      APPIMAGETOOL_URL: https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
     steps:
       - uses: actions/checkout@v4
 
@@ -65,27 +74,55 @@ jobs:
       - name: Build with PyInstaller
         run: pyinstaller flightwatch.spec --noconfirm --clean
 
-      - name: Smoke test (one check against the bundled fake response)
+      - name: Install the installer tool
+        run: |
+          case "$RUNNER_OS" in
+            Windows)
+              # into a known folder, so package.py does not have to search for it
+              curl -sSL -o "$RUNNER_TEMP/innosetup.exe" "$INNO_SETUP_URL"
+              inno=$(cygpath -w "$RUNNER_TEMP/inno")
+              powershell -NoProfile -Command "Start-Process -Wait -FilePath '$(cygpath -w "$RUNNER_TEMP/innosetup.exe")' -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/DIR=$inno'"
+              echo "ISCC=$inno\ISCC.exe" >> "$GITHUB_ENV"
+              ;;
+            Linux)
+              curl -sSL -o "$RUNNER_TEMP/appimagetool" "$APPIMAGETOOL_URL"
+              chmod +x "$RUNNER_TEMP/appimagetool"
+              echo "APPIMAGETOOL=$RUNNER_TEMP/appimagetool" >> "$GITHUB_ENV"
+              ;;
+            *) ;;  # hdiutil comes with macOS
+          esac
+
+      - name: Make the installer
+        run: |
+          asset=$(python scripts/package.py "$TAG" | tail -n 1)
+          asset=$(basename "$asset")
+          echo "ASSET=$asset" >> "$GITHUB_ENV"
+          ls -l "$asset"
+
+      - name: Smoke test the installer (one check against the bundled fake response)
         env:
           QT_QPA_PLATFORM: offscreen
           FLIGHTWATCH_DATA_DIR: ${{ runner.temp }}/flightwatch-data
         run: |
           case "$RUNNER_OS" in
-            Windows) app=dist/FlightWatch/FlightWatch.exe ;;
-            macOS)   app=dist/FlightWatch.app/Contents/MacOS/FlightWatch ;;
-            *)       app=dist/FlightWatch/FlightWatch ;;
+            Windows)
+              # a per-user install into a temp folder, as a user would get it
+              dir="$(cygpath -u "$RUNNER_TEMP")/FlightWatch"
+              powershell -NoProfile -Command "Start-Process -Wait -FilePath '.\$ASSET' -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER','/DIR=$(cygpath -w "$dir")'"
+              "$dir/FlightWatch.exe" --debug-check
+              test -f "$dir/unins000.exe"
+              ;;
+            macOS)
+              hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" "$ASSET"
+              test -L "$RUNNER_TEMP/dmg/Applications"
+              "$RUNNER_TEMP/dmg/FlightWatch.app/Contents/MacOS/FlightWatch" --debug-check
+              hdiutil detach "$RUNNER_TEMP/dmg"
+              ;;
+            *)
+              chmod +x "$ASSET"
+              APPIMAGE_EXTRACT_AND_RUN=1 "./$ASSET" --debug-check
+              ;;
           esac
-          "$app" --debug-check
-
-      - name: Zip
-        run: |
-          case "$RUNNER_OS" in
-            Windows) (cd dist && 7z a -tzip "../$ASSET" FlightWatch > /dev/null) ;;
-            # ditto keeps the symlinks and signature inside the .app bundle
-            macOS)   ditto -c -k --sequesterRsrc --keepParent dist/FlightWatch.app "$ASSET" ;;
-            *)       (cd dist && zip -r -y -q "../$ASSET" FlightWatch) ;;
-          esac
-          ls -l "$ASSET"
 
       - name: SHA256 checksum
         run: |
@@ -97,9 +134,19 @@ jobs:
           cat "$ASSET.sha256"
 
       - name: Upload to the release
+        if: github.event_name == 'release'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.release.tag_name }}
           files: |
+            ${{ env.ASSET }}
+            ${{ env.ASSET }}.sha256
+
+      - name: Keep as a workflow artifact (manual runs)
+        if: github.event_name != 'release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: FlightWatch-${{ matrix.label }}
+          path: |
             ${{ env.ASSET }}
             ${{ env.ASSET }}.sha256

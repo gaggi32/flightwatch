@@ -62,11 +62,26 @@ QT_QPA_PLATFORM=offscreen FLIGHTWATCH_DATA_DIR=/tmp/fw-test dist/FlightWatch/Fli
 echo $?   # 0 = the bundle found its resources and the check ran
 ```
 
+To make the installer from that build (output in the current folder):
+
+```sh
+python scripts/package.py v0.0.0-local
+```
+
+- Windows: `FlightWatch-<tag>-windows-setup.exe`, from `installer/windows.iss`.
+  Needs [Inno Setup 6](https://jrsoftware.org/isdl.php); `ISCC.exe` is found in
+  its usual folders or through `$ISCC`. Never change the `AppId` in the script:
+  it is how a new version replaces the old one.
+- macOS: `FlightWatch-<tag>-macos.dmg`, with `hdiutil` (built in).
+- Linux: `FlightWatch-<tag>-linux-x86_64.AppImage`. Needs
+  [appimagetool](https://github.com/AppImage/appimagetool/releases) on PATH or
+  in `$APPIMAGETOOL`; it downloads the AppImage runtime while it builds.
+
 Delete `src/flightwatch/_version.py` afterwards, or the app run from source
 keeps reporting that version.
 
 PyInstaller cannot cross-compile: each system builds its own app. Windows
-builds are about 125 MB unpacked (about 50 MB zipped).
+builds are about 125 MB unpacked.
 
 ## Making a release
 Releases are built by GitHub Actions (`.github/workflows/release.yml`) when a
@@ -89,12 +104,17 @@ release tag.
    Tick "Set as a pre-release" (`--prerelease`) for beta builds. A release
    saved as a draft does not start the build; publishing it does.
 5. Watch the run (`gh run watch`, or the Actions tab). Each system builds
-   the app, runs the debug check against the bundled fake response, zips the
-   app as `FlightWatch-<tag>-<os>.zip` and attaches it to the release with a
-   `.sha256` checksum file. Expect six files: windows, macos and linux zips
-   plus their checksums.
-6. Download one zip, check it (`sha256sum -c FlightWatch-<tag>-windows.zip.sha256`,
-   on macOS `shasum -a 256 -c ...`), unpack it and start the app.
+   the app, makes its installer, installs or mounts it and runs the debug
+   check against the bundled fake response from there, then attaches the
+   installer to the release with a `.sha256` checksum file. Expect six files:
+   `-windows-setup.exe`, `-macos.dmg`, `-linux-x86_64.AppImage` and their
+   checksums.
+6. Download one installer, check it (`sha256sum -c <file>.sha256`, on macOS
+   `shasum -a 256 -c ...`), install it and start the app.
+
+To try the installers without releasing anything, run the workflow by hand
+(Actions > Release > Run workflow, or `gh workflow run release.yml -f tag=v1.2.0-test`).
+The installers are then kept as workflow artifacts on that run.
 
 If a job fails:
 - A macOS job "cancelled" with no steps run did not get a runner: re-run only

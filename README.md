@@ -79,11 +79,19 @@ suggests a random one). Anyone who knows a topic name can read it, so keep it
 hard to guess. "Send test to phone" checks the setup.
 
 ## Download
-Get the zip for your system from the
-[Releases](../../releases) page: `FlightWatch-<version>-windows.zip`,
-`-macos.zip` (Apple Silicon) or `-linux.zip`. Each has a `.sha256` file to
-check the download. Unpack it anywhere and start FlightWatch; there is no
-installer.
+Get the installer for your system from the [Releases](../../releases) page.
+Each has a `.sha256` file to check the download.
+- **Windows**: `FlightWatch-<version>-windows-setup.exe`. Run it; it installs
+  for your user only (no admin rights needed), adds FlightWatch to the Start
+  menu and can be removed under Settings > Apps. Installing a newer version
+  over it keeps your watches and settings.
+- **macOS** (Apple Silicon): `FlightWatch-<version>-macos.dmg`. Open it and
+  drag FlightWatch to Applications.
+- **Linux** (x86-64): `FlightWatch-<version>-linux-x86_64.AppImage`, one file
+  that runs on most distributions. Make it executable
+  (`chmod +x FlightWatch-*.AppImage`, or Properties > Allow executing) and
+  start it. To get a menu entry, use a tool such as Gear Lever or
+  AppImageLauncher.
 
 The builds are not code-signed, so your system warns the first time:
 - **Windows**: SmartScreen says "Windows protected your PC". Click
@@ -93,9 +101,10 @@ The builds are not code-signed, so your system warns the first time:
   Privacy & Security** and click **Open Anyway** (or right-click the app >
   Open). If it still says "damaged", run
   `xattr -dr com.apple.quarantine /Applications/FlightWatch.app` in Terminal.
-- **Linux**: run `FlightWatch/FlightWatch` from the unpacked folder. It needs
-  the usual Qt desktop libraries (`libxcb-cursor0`, `libegl1`), which most
-  desktops already have.
+- **Linux**: the AppImage needs FUSE (`fuse3`, present on most desktops; on
+  older systems `libfuse2`) and the usual Qt desktop libraries
+  (`libxcb-cursor0`, `libegl1`). Without FUSE, start it with
+  `--appimage-extract-and-run`.
 
 ## Run from source
 Requires Python 3.12.
@@ -142,8 +151,9 @@ request.
 
 ## Build from source
 `pip install -e ".[build]"`, then `pyinstaller flightwatch.spec --noconfirm`
-builds the app into `dist/`. Publishing a GitHub release builds and attaches
-the zips for all three systems; see [CONTRIBUTING.md](CONTRIBUTING.md) for
+builds the app into `dist/`, and `python scripts/package.py <version>` turns
+that into the installer for your system. Publishing a GitHub release builds
+and attaches the installers for all three systems; see [CONTRIBUTING.md](CONTRIBUTING.md) for
 local builds and the release steps.
 
 ## Airport data

@@ -6,6 +6,13 @@ All notable changes to FlightWatch are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Downloads are now installers instead of zips: a setup program for Windows
+  (per-user, Start menu entry, uninstaller), a disk image for macOS and an
+  AppImage for Linux.
+- On Linux, "Start with system" points at the AppImage file, so it keeps
+  working when the app runs from an AppImage.
+
 ## [1.0.1] - 2026-12-12
 
 ### Changed

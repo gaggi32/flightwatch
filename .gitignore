@@ -18,6 +18,10 @@ build/
 dist/
 *.zip
 *.sha256
+# Installers made by scripts/package.py
+*-setup.exe
+*.dmg
+*.AppImage
 # Written from the release tag during the build (SPEC 9)
 src/flightwatch/_version.py
 

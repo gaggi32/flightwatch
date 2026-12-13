@@ -74,3 +74,49 @@ def test_spec_bundles_the_runtime_resources() -> None:
     folder = resources.files("flightwatch.resources")
     for name in ("theme.qss", "airports.json", "icon.png", "icon.ico", "icon.icns"):
         assert folder.joinpath(name).is_file(), name
+
+
+package = load_script("package")
+
+
+@pytest.mark.parametrize(
+    ("platform", "name"),
+    [
+        ("win32", "FlightWatch-v1.2.0-windows-setup.exe"),
+        ("darwin", "FlightWatch-v1.2.0-macos.dmg"),
+        ("linux", "FlightWatch-v1.2.0-linux-x86_64.AppImage"),
+    ],
+)
+def test_installer_names(platform: str, name: str) -> None:
+    assert package.asset_name("v1.2.0", platform) == name
+
+
+@pytest.mark.parametrize(
+    ("tag", "numeric"),
+    [("v1.2.0", "1.2.0.0"), ("v1.2.0-beta.1", "1.2.0.0"), ("2.10.3", "2.10.3.0")],
+)
+def test_numeric_version(tag: str, numeric: str) -> None:
+    assert package.numeric_version(tag) == numeric
+
+
+def test_appdir_layout(tmp_path: Path) -> None:
+    dist = tmp_path / "dist"
+    (dist / "FlightWatch" / "_internal").mkdir(parents=True)
+    (dist / "FlightWatch" / "FlightWatch").write_text("exe")
+    appdir = tmp_path / "FlightWatch.AppDir"
+    package.build_appdir(appdir, dist)
+    assert (appdir / "usr" / "lib" / "flightwatch" / "FlightWatch").read_text() == "exe"
+    assert (appdir / "usr" / "lib" / "flightwatch" / "_internal").is_dir()
+    apprun = (appdir / "AppRun").read_bytes()
+    assert apprun.startswith(b"#!/bin/sh\n") and b"\r" not in apprun
+    assert b'usr/lib/flightwatch/FlightWatch" "$@"' in apprun
+    desktop = (appdir / "flightwatch.desktop").read_text()
+    assert "Icon=flightwatch\n" in desktop and "Exec=FlightWatch\n" in desktop
+    assert (appdir / "flightwatch.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_inno_script_keeps_its_app_id() -> None:
+    """Changing the AppId would install a second copy instead of upgrading."""
+    iss = (ROOT / "installer" / "windows.iss").read_text(encoding="utf-8")
+    assert "AppId={{5FCF716C-F9AD-4780-8340-608E39FF14BD}" in iss
+    assert "PrivilegesRequired=lowest" in iss
