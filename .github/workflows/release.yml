@@ -108,7 +108,7 @@ jobs:
             Windows)
               # a per-user install into a temp folder, as a user would get it
               dir="$(cygpath -u "$RUNNER_TEMP")/FlightWatch"
-              powershell -NoProfile -Command "Start-Process -Wait -FilePath '.\$ASSET' -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER','/DIR=$(cygpath -w "$dir")'"
+              powershell -NoProfile -Command "Start-Process -Wait -FilePath '$(cygpath -w "$PWD/$ASSET")' -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER','/DIR=$(cygpath -w "$dir")'"
               "$dir/FlightWatch.exe" --debug-check
               test -f "$dir/unins000.exe"
               ;;
