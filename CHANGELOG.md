@@ -6,6 +6,30 @@ All notable changes to FlightWatch are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-14
+
+### Added
+- Compare dates: the watch page shows every date pair with its latest price,
+  marks the cheapest and draws the one you pick. "All dates" gives each pair
+  its own colour.
+- Sort the dashboard by lowest price, biggest drop or soonest departure.
+- See at a glance how a price compares with what Google calls usual, on the
+  dashboard and on the watch page.
+- A count next to Alerts for what came in since you last looked.
+- "Eye comfort" in Settings: warmer, softer colours for both themes.
+- "Motion" in Settings: full, calm or off.
+- "What's new" on the dashboard after an update.
+- Shortcuts: Ctrl+1, 2 and 3 for the pages, Ctrl+N for a new watch, Ctrl+, for
+  Settings, Esc to go back.
+
+### Changed
+- A new look throughout, dark and light, with its own typeface (IBM Plex Sans)
+  and a new icon. Each watch is drawn as a boarding pass.
+- Alerts are a list grouped by day instead of a table.
+- The search budget shows whether you are ahead of an even pace.
+- Deleting a watch moved into the "..." menu of its page.
+- The watch page and the dates step fit the smallest window size.
+
 ## [1.0.3] - 2026-12-14
 
 ### Fixed
@@ -69,6 +93,9 @@ The first stable release.
 - The SerpApi key is kept in the system keyring and never written to a file,
   including the app's log.
 
-[Unreleased]: https://github.com/gaggi32/flightwatch/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/gaggi32/flightwatch/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/gaggi32/flightwatch/releases/tag/v1.1.0
+[1.0.3]: https://github.com/gaggi32/flightwatch/releases/tag/v1.0.3
+[1.0.2]: https://github.com/gaggi32/flightwatch/releases/tag/v1.0.2
 [1.0.1]: https://github.com/gaggi32/flightwatch/releases/tag/v1.0.1
 [1.0.0]: https://github.com/gaggi32/flightwatch/releases/tag/v1.0.0
