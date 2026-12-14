@@ -81,3 +81,11 @@ def test_run_debug_check_fails_without_ca_bundle(
     monkeypatch.setattr(certifi, "where", lambda: str(tmp_path / "missing.pem"))
     assert app_module.run_debug_check(qapp, Settings(), None) == 3
     assert "HTTP client cannot start" in capsys.readouterr().out
+
+
+def test_run_debug_check_fails_without_the_changelog(
+    qapp: QApplication, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(app_module.changelog, "load", lambda: [])
+    assert app_module.run_debug_check(qapp, Settings(), None) == 4
+    assert "CHANGELOG.md is missing" in capsys.readouterr().out

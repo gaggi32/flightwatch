@@ -77,3 +77,13 @@ def label(outbound: date, return_date: date | None) -> str:
     nights = (return_date - outbound).days
     stay = "1 night" if nights == 1 else f"{nights} nights"
     return f"{short(outbound)} → {short(return_date)} {return_date.year} · {stay}"
+
+
+def short_label(outbound: date, return_date: date | None) -> str:
+    """ "27 Feb → 20 Mar 2027 · 21 nights": ``label`` without the weekdays."""
+    out = f"{outbound.day} {outbound:%b}"
+    if return_date is None:
+        return f"{out} {outbound.year}"
+    nights = (return_date - outbound).days
+    stay = "1 night" if nights == 1 else f"{nights} nights"
+    return f"{out} → {return_date.day} {return_date:%b} {return_date.year} · {stay}"

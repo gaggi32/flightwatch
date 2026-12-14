@@ -1,36 +1,39 @@
 """The screens: theme, dashboard, watch detail, alerts, settings, watch dialog, wizard."""
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 from PySide6.QtCore import QPointF, Qt
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QScrollArea
 from pytestqt.qtbot import QtBot
 
-from flightwatch import config, db
+from flightwatch import __version__, changelog, config, db
 from flightwatch.config import Settings
 from flightwatch.serpapi_client import AccountInfo, ErrorKind, SerpApiError, TripType
-from flightwatch.ui import icons, settings_view, theme, wizard
-from flightwatch.ui.alerts_view import AlertsPage
+from flightwatch.ui import icons, motion, settings_view, theme, watch_detail, wizard
+from flightwatch.ui.alerts_view import AlertDelegate, AlertsPage
 from flightwatch.ui.dashboard import DashboardPage, change_text
 from flightwatch.ui.main_window import MainWindow
 from flightwatch.ui.settings_view import SettingsPage
-from flightwatch.ui.watch_detail import ALL_PAIRS, WatchDetailPage
+from flightwatch.ui.watch_detail import ALL_PAIRS, WatchDetailPage, series_colour
 from flightwatch.ui.watch_dialog import WatchDialog
-from flightwatch.ui.widgets import PageStack, Sparkline, Toggle
+from flightwatch.ui.widgets import CountLabel, Fold, PageStack, Sparkline, Toggle
 from flightwatch.ui.wizard import FirstRunWizard
 from ui_helpers import seed_watch
 
 # --- theme ------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("eye", [False, True])
 @pytest.mark.parametrize("name", ["dark", "light"])
-def test_stylesheet_fills_every_token(name: str) -> None:
-    qss = theme.stylesheet(theme.palette_for(name))
+def test_stylesheet_fills_every_token(name: str, eye: bool) -> None:
+    palette = theme.palette_for(name, eye)
+    assert palette.name == name
+    qss = theme.stylesheet(palette)
     assert "@" not in qss
-    assert theme.palette_for(name).accent in qss
+    assert palette.accent in qss
 
 
 def test_apply_switches_the_palette(qapp: QApplication) -> None:
@@ -71,7 +74,8 @@ def test_page_stack_animation_cleans_up(qtbot: QtBot) -> None:
     qtbot.waitExposed(stack)
     stack.show_page(b)
     assert stack.currentWidget() is b
-    qtbot.waitUntil(lambda: b.graphicsEffect() is None, timeout=2000)
+    assert stack.is_turning()
+    qtbot.waitUntil(lambda: not stack.is_turning(), timeout=2000)
 
 
 # --- dashboard ---------------------------------------------------------------------------
@@ -103,8 +107,8 @@ def test_dashboard_budget_bar_and_empty_state(qtbot: QtBot, ui_store: Any) -> No
     page = DashboardPage(ui_store)
     qtbot.addWidget(page)
     page.refresh()
-    assert page.budget.used.text() == "3 of 240"
-    assert page.budget.caption.text() == "237 left"
+    assert page.budget.used.text().startswith("3 of 240 searches used")
+    assert page.budget.left.value.text() == "237"
     assert not page.empty.isHidden()
     assert page.grid.isHidden()
 
@@ -155,13 +159,17 @@ def test_detail_shows_chart_table_and_exports(qtbot: QtBot, ui_store: Any, tmp_p
     assert page.show_watch(watch.id)
     assert page.title.text() == watch.route
     assert page.chart.has_points()
-    assert page.pair_combo.count() == 3  # all + 2 pairs
-    assert page.pair_combo.currentData() == watch.date_pairs[0].id
+    tiles = page.pairs.tiles
+    assert [t.pair_id for t in tiles] == [ALL_PAIRS, *[p.id for p in watch.date_pairs]]
+    assert [t.pair_id for t in tiles if t.isChecked()] == [watch.date_pairs[0].id]
+    assert tiles[1].bottom == "CHF 850" and not tiles[1].cheapest  # nothing to compare with
+    assert tiles[2].bottom == "No price"
     assert page.best.value.text() == "CHF 850"
     assert page.low.value.text() == "CHF 850"
     assert page.typical.value.text() == "800–1'000"
     assert page.model.rowCount() == 3
-    assert "Target" not in page.legend.text() or "target" in page.legend.text()
+    assert "usual range" in page.legend.text()
+    assert page.table.isColumnHidden(1)  # one pair: its dates would repeat in every row
     assert page.check_button.text() == "Check now (2 searches)"
 
     page.table.sortByColumn(2, Qt.SortOrder.AscendingOrder)
@@ -173,11 +181,71 @@ def test_detail_shows_chart_table_and_exports(qtbot: QtBot, ui_store: Any, tmp_p
     text = out.read_text(encoding="utf-8-sig")
     assert text.splitlines()[0].startswith("checked_at,outbound,return,price")
 
-    page.pair_combo.setCurrentIndex(page.pair_combo.findData(watch.date_pairs[1].id))
+    tiles[2].click()
     assert page.model.rowCount() == 0
     assert not page.chart.has_points()
-    page.pair_combo.setCurrentIndex(page.pair_combo.findData(ALL_PAIRS))
+    assert page.table.isHidden()
+    tiles[0].click()
     assert page.model.rowCount() == 3
+    assert not page.table.isColumnHidden(1)
+    assert tiles[1].dot is not None  # the colours of the lines
+
+
+def test_detail_with_one_pair_has_no_all_dates_tile(qtbot: QtBot, ui_store: Any) -> None:
+    watch = seed_watch(ui_store, prices=())
+    page = WatchDetailPage(ui_store)
+    qtbot.addWidget(page)
+    page.show_watch(watch.id)
+    assert [t.pair_id for t in page.pairs.tiles] == [watch.date_pairs[0].id]
+    assert page.pairs.tiles[0].isChecked()
+    assert not page.chart_empty.isHidden()
+
+
+def test_series_colours_follow_the_pair(qtbot: QtBot, ui_store: Any) -> None:
+    watch = seed_watch(ui_store, pairs=7)
+    colours = [series_colour(watch, p.id) for p in watch.date_pairs]
+    assert len(set(colours[:5])) == 5
+    assert colours[5] == colours[6] == theme.current().text_faint
+
+
+@pytest.mark.parametrize("answer", [True, False])
+def test_detail_delete_asks_first(
+    qtbot: QtBot, ui_store: Any, monkeypatch: pytest.MonkeyPatch, answer: bool
+) -> None:
+    watch = seed_watch(ui_store)
+    page = WatchDetailPage(ui_store)
+    qtbot.addWidget(page)
+    page.show_watch(watch.id)
+    monkeypatch.setattr(watch_detail, "ask", lambda *a, **k: answer)
+    page.delete_action.trigger()
+    assert (ui_store.watch(watch.id) is None) is answer
+
+
+@pytest.mark.parametrize("width", [712, 1032])
+def test_detail_fits_the_window_at_any_width(qtbot: QtBot, ui_store: Any, width: int) -> None:
+    """Nothing is cut off at the right, even with long routes and amounts.
+
+    The widths are what a 960 and a 1280 px window leave for the page.
+    """
+    watch = seed_watch(
+        ui_store,
+        prices=(12_345_678, 11_987_654),
+        currency="COP",
+        pairs=9,
+        origins=["ZRH", "BSL", "GVA"],
+        destinations=["BOG", "MDE", "CTG"],
+    )
+    page = WatchDetailPage(ui_store)
+    qtbot.addWidget(page)
+    page.resize(width, 700)
+    page.show()
+    page.show_watch(watch.id)
+    qtbot.wait(50)
+    scroll = page.findChildren(QScrollArea)
+    body = next(s for s in scroll if s is not page.pairs)
+    content = body.widget()
+    assert content is not None
+    assert content.width() <= body.viewport().width()
 
 
 def test_detail_toggle_disables_the_watch(qtbot: QtBot, ui_store: Any) -> None:
@@ -286,12 +354,47 @@ def test_alerts_page_filters(qtbot: QtBot, ui_store: Any) -> None:
     assert not page.no_match.isHidden()
 
 
+def test_alerts_are_grouped_by_day(qtbot: QtBot, ui_store: Any) -> None:
+    for n, days in enumerate((0, 0, 1)):
+        db.insert_alert(
+            ui_store.conn,
+            db.Alert(
+                rule="drop",
+                title=f"t{n}",
+                message="m",
+                dedup_key=str(n),
+                created_at=datetime.now(UTC) - timedelta(days=days),
+            ),
+        )
+    page = AlertsPage(ui_store)
+    qtbot.addWidget(page)
+    page.resize(700, 500)
+    page.show()
+    page.refresh()
+    edges = [AlertDelegate._edges(page.proxy.index(row, 0)) for row in range(3)]
+    assert edges == [(True, False), (False, True), (True, True)]
+    assert not page.list.grab().isNull()
+    page.search.setText("t1")  # now it is the only one of its day
+    assert AlertDelegate._edges(page.proxy.index(0, 0)) == (True, True)
+
+
+def test_alert_without_a_link_opens_its_watch(qtbot: QtBot, ui_store: Any) -> None:
+    watch = seed_watch(ui_store)
+    _alert(ui_store, "drop", "Price drop", watch.id, "a")
+    page = AlertsPage(ui_store)
+    qtbot.addWidget(page)
+    page.refresh()
+    with qtbot.waitSignal(page.openWatch) as blocker:
+        page.list.activated.emit(page.proxy.index(0, 0))
+    assert blocker.args == [watch.id]
+
+
 def test_alerts_empty_state(qtbot: QtBot, ui_store: Any) -> None:
     page = AlertsPage(ui_store)
     qtbot.addWidget(page)
     page.refresh()
     assert not page.empty.isHidden()
-    assert page.table.isHidden()
+    assert page.list.isHidden()
 
 
 # --- watch dialog --------------------------------------------------------------------------
@@ -454,6 +557,20 @@ def test_settings_theme_switch_emits_at_once(qtbot: QtBot, ui_store: Any) -> Non
     assert blocker.args == ["light"]
 
 
+def test_settings_look_applies_without_saving(
+    qtbot: QtBot, ui_store: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    page = SettingsPage(ui_store)
+    qtbot.addWidget(page)
+    with qtbot.waitSignals([ui_store.prefsChanged, ui_store.themeChanged]):
+        page.eye_toggle.click()
+    assert ui_store.settings.eye_comfort
+    with qtbot.waitSignal(ui_store.prefsChanged):
+        page.motion_switch.buttons()[2].click()
+    assert ui_store.settings.motion == "off"
+    assert not page.is_dirty()
+
+
 # --- wizard ---------------------------------------------------------------------------------
 
 
@@ -569,6 +686,81 @@ def test_window_theme_refresh(qtbot: QtBot, ui_store: Any, qapp: QApplication) -
     window.apply_theme()
     assert window.settings_page.theme_switch.value() == "light"
     assert "dark theme" in window.sidebar.theme_button.toolTip()
+
+
+def test_window_counts_alerts_until_they_are_looked_at(qtbot: QtBot, ui_store: Any) -> None:
+    window = MainWindow(ui_store)
+    qtbot.addWidget(window)
+    window.pages.animate = False
+    window.show()
+    assert window.sidebar.alert_count.isHidden()
+    _alert(ui_store, "quota_low", "Budget low", None, "a")
+    window.refresh()
+    assert window.sidebar.alert_count.text() == "1"
+    window.navigate("alerts")
+    assert window.sidebar.alert_count.isHidden()
+    window.navigate("dashboard")
+    assert window.sidebar.alert_count.isHidden()
+
+
+def test_window_shows_whats_new_once(qtbot: QtBot, ui_store: Any) -> None:
+    entry = changelog.Entry("9.9.9", "2026-12-14", [("Added", ["A thing"])])
+    window = MainWindow(ui_store)
+    qtbot.addWidget(window)
+    window.show()
+    window.dashboard.show_whats_new([entry])
+    assert window.dashboard.whats_new_fold.is_open()
+    window.dashboard.whats_new.done_button.click()
+    assert not window.dashboard.whats_new_fold.is_open()
+    assert ui_store.settings.last_seen_version == __version__
+
+
+def test_sorting_keeps_the_choice_and_the_cards(qtbot: QtBot, ui_store: Any) -> None:
+    dear = seed_watch(ui_store, prices=(900,))
+    cheap = seed_watch(ui_store, prices=(300,), destinations=["LIS"])
+    page = DashboardPage(ui_store)
+    qtbot.addWidget(page)
+    page.refresh()
+    before = {c.watch_id: c for c in page.cards()}
+    assert [c.watch_id for c in page.cards()] == [dear.id, cheap.id]
+    page.sort_actions["price"].trigger()
+    assert [c.watch_id for c in page.cards()] == [cheap.id, dear.id]
+    assert {c.watch_id: c for c in page.cards()} == before
+    assert ui_store.settings.watch_sort == "price"
+
+
+def test_motion_levels_and_fold(qtbot: QtBot, qapp: QApplication) -> None:
+    from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
+
+    host = QWidget()
+    qtbot.addWidget(host)
+    layout = QVBoxLayout(host)
+    fold = Fold(QLabel("hello"))
+    layout.addWidget(fold)
+    host.show()
+    fold.set_open(True)
+    assert fold.isVisible()
+    fold.set_open(False)
+    qtbot.waitUntil(fold.isHidden, timeout=2000)
+    steps: list[float] = []
+    motion.set_level("off")
+    try:
+        motion.Tween(host, steps.append).run(5000)
+    finally:
+        motion.set_level("full")
+    assert steps == [1.0]
+
+
+def test_count_label_shows_the_first_value_at_once(qtbot: QtBot) -> None:
+    number = CountLabel("stat")
+    qtbot.addWidget(number)
+    number.show()
+    number.set_number(10)
+    assert number.text() == "10"
+    number.set_number(20)
+    qtbot.waitUntil(lambda: number.text() == "20", timeout=3000)
+    number.set_text("None")
+    assert number.text() == "None"
 
 
 def test_window_status_line(qtbot: QtBot, ui_store: Any) -> None:

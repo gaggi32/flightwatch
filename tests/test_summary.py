@@ -142,3 +142,50 @@ def test_checks_csv(conn: sqlite3.Connection) -> None:
     assert failed[-1] == "Could not reach SerpApi."
     assert ok[1:5] == ["2027-07-03", "2027-07-30", "812", "CHF"]
     assert ok[8] == "Iberia; LATAM"
+
+
+def test_usual_text() -> None:
+    assert summary.usual_text("CHF", 750, (800, 1000)) == ("CHF 50 below usual", "good")
+    assert summary.usual_text("CHF", 1100, (800, 1000)) == ("CHF 100 above usual", "bad")
+    assert summary.usual_text("CHF", 900, (800, 1000)) == ("In the usual range", "muted")
+    assert summary.usual_text("CHF", None, (800, 1000)) == ("", "")
+
+
+def test_pair_prices_mark_the_cheapest_active_pair(conn: sqlite3.Connection) -> None:
+    watch = make_watch(conn, pairs=3)
+    add(conn, watch, 0, 20, price=700)
+    add(conn, watch, 0, 10, price=900)  # the latest counts
+    add(conn, watch, 1, 10, price=850)
+    found = summary.pair_prices(conn, watch)
+    assert [(f.price, f.cheapest) for f in found] == [(900, False), (850, True), (None, False)]
+
+
+def test_sorting_puts_watches_without_the_value_last() -> None:
+    def item(name: str, price: int | None, change: int | None, day: int) -> summary.WatchSummary:
+        watch = db.Watch(
+            name=name,
+            origins=["ZRH"],
+            destinations=["UIO"],
+            date_pairs=[db.DatePair(outbound=date(2027, 7, day))],
+        )
+        return summary.WatchSummary(watch=watch, price=price, change=change)
+
+    items = [item("a", 900, -9, 3), item("b", None, None, 1), item("c", 300, -30, 2)]
+
+    def order(key: str) -> str:
+        return "".join(s.watch.name for s in summary.sort_summaries(items, key))
+
+    assert order("added") == "abc"
+    assert order("price") == "cab"
+    assert order("drop") == "cab"
+    assert order("departure") == "bca"
+
+
+def test_places_and_day_headings() -> None:
+    assert summary.places(["UIO", "GYE"]) == "Quito, Guayaquil"
+    assert summary.places(["XXX"]) == "XXX"
+    today = date(2027, 1, 15)
+    assert summary.day_heading(today, today) == "Today"
+    assert summary.day_heading(date(2027, 1, 14), today) == "Yesterday"
+    assert summary.day_heading(date(2027, 1, 2), today) == "Sat 2 Jan"
+    assert summary.day_heading(date(2026, 12, 31), today) == "Thu 31 Dec 2026"

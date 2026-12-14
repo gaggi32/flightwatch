@@ -6,12 +6,13 @@ PC and phone when a price is worth booking. Prices come from
 [SerpApi](https://serpapi.com/google-flights-api); phone alerts go through
 [ntfy](https://ntfy.sh).
 
-> Status: stable (1.0.3). Windows, macOS and Linux. See
+> Status: stable (1.1.0). Windows, macOS and Linux. See
 > [CHANGELOG.md](CHANGELOG.md) for what changed and
 > [docs/SPEC.md](docs/SPEC.md) for the full design.
 
-![Dashboard: one card per watch with the current best price, the change since
-the last check, Google's price rating and a sparkline](docs/screenshots/dashboard.png)
+![Dashboard: the search budget, and one boarding pass per watch with the best
+price now, the change since the last check, Google's rating and the last
+prices](docs/screenshots/dashboard.png)
 
 ## Features
 - Watches with several departure and destination airports and as many date
@@ -25,32 +26,44 @@ the last check, Google's price rating and a sparkline](docs/screenshots/dashboar
 - Alerts for target price, price drops, Google "low" rating, new all-time
   lows, price rises and problems (budget low, invalid key, failing checks)
 - Desktop toasts and ntfy phone notifications, with optional quiet hours
-- Dashboard with price cards and sparklines, a price history chart per date
-  pair (target line, Google's typical range, hover details), a sortable table
-  of checks with CSV export, and an alert history with filters
-- Dark and light theme, first-run setup wizard, runs from the system tray
+- Dashboard with one boarding pass per watch, sorted by price, drop or
+  departure
+- Compare your dates side by side: the latest price of every date pair, the
+  cheapest marked, and the price history of one pair or all of them (target
+  line, the range Google calls usual, hover details)
+- A sortable table of checks with CSV export, and an alert history by day with
+  filters and search
+- Dark and light theme, each with a warmer "eye comfort" variant; animations
+  can be calmed or switched off
+- First-run setup wizard, runs from the system tray
 
 ## Screens
-- **Dashboard** (above): searches used this cycle, days until the reset,
-  pause and resume, one card per watch.
-- **Watch detail**: click a card. Chart, recent checks, "Check now" (shows
-  how many searches it costs), edit, delete, pause the watch.
+- **Dashboard** (above): searches left and how often each date pair is checked
+  (the mark on the bar is an even pace over the month), pause and resume, one
+  boarding pass per watch.
+- **Watch**: click a pass. Your dates with their prices, the price history,
+  recent checks, "Check now" (shows how many searches it costs), edit, pause;
+  export and delete are in the "..." menu.
 
-  ![Watch detail: price history chart with the target line and Google's
-  typical range, above a table of recent checks](docs/screenshots/watch-detail.png)
+  ![Watch page: best and lowest price, the dates compared, and the price
+  history with the target line and the usual range](docs/screenshots/watch-detail.png)
 - **Add / edit watch**: four steps (route, dates, travellers, alerts). The
   footer shows how often each date pair will be checked as you add dates.
 
   ![The dates step of the watch dialog, with generated date
   pairs](docs/screenshots/watch-dialog.png)
-- **Alerts**: every alert sent, filtered by watch, kind or text.
+- **Alerts**: every alert by day, filtered by watch, kind or text.
   Double-click an alert to open its Google Flights search.
 
-  ![Alert history with filters](docs/screenshots/alerts.png)
-- **Settings**: SerpApi key (with a free "Test key" check), budget, quiet
-  hours, ntfy, theme, start with the system, minimise to tray.
+  ![Alerts grouped by day, with filters](docs/screenshots/alerts.png)
+- **Settings**: theme, eye comfort and motion, SerpApi key (with a free "Test
+  key" check), budget, quiet hours, ntfy, start with the system, keep running
+  in the tray.
 
-  ![Settings: SerpApi key, search budget and quiet hours](docs/screenshots/settings.png)
+  ![Settings: look, SerpApi key and search budget](docs/screenshots/settings.png)
+
+Shortcuts: `Ctrl+1`, `2`, `3` for Dashboard, Alerts and Settings, `Ctrl+N` for
+a new watch, `Ctrl+,` for Settings, `Esc` to go back.
 
 The screenshots use made-up demo data. `python scripts/take_screenshots.py`
 renders them again (add `--theme light` for the light theme).
@@ -63,7 +76,7 @@ renders them again (add `--theme light` for the light theme).
 3. Add a watch: departure and destination airports, one or more date pairs,
    travellers and the alerts you want. Sensible alert defaults are on.
 4. Leave FlightWatch running. Closing the window keeps it in the system tray,
-   and Settings > "Start with system" starts it when you log in. Checks are
+   and Settings > "Start with the system" starts it when you log in. Checks are
    spread over the month so your search budget lasts until it resets.
 
 ## Get a SerpApi key

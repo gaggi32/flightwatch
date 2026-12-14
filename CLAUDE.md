@@ -36,10 +36,13 @@ src/flightwatch/
   airports.py        bundled IATA list + autocomplete search (no Qt)
   datepairs.py       date pair validation and generation (no Qt)
   summary.py         read models + formatting for the screens (no Qt)
+  changelog.py       CHANGELOG.md as data for the "What's new" card (no Qt)
   ui/                one file per screen (dashboard, watch_detail, watch_dialog,
                      alerts_view, settings_view, wizard, sidebar, main_window),
-                     plus theme.py, icons.py, widgets.py, store.py, tasks.py, tray.py
-  resources/         theme.qss (@tokens filled by ui/theme.py), airports.json
+                     plus theme.py, icons.py, widgets.py, motion.py (all animation),
+                     whats_new.py, store.py, tasks.py, tray.py
+  resources/         theme.qss (@tokens filled by ui/theme.py), airports.json,
+                     fonts/ (IBM Plex Sans + licence)
 scripts/             build_airports.py (regenerates resources/airports.json),
                      package.py (installer per OS), write_version.py, build_icons.py
 installer/           windows.iss (Inno Setup script)
@@ -57,6 +60,8 @@ tests/
 - Store user data in platformdirs.user_data_dir("FlightWatch").
 - UI colours come from the palettes in ui/theme.py; widgets pick variants with
   dynamic properties (variant, role, tone), never inline colours.
+- Animations go through ui/motion.py (one easing, the user's Motion setting).
+  Put wrapped text with a maximum width in widgets.capped(), or it is clipped.
 - To look at the UI without opening windows: render offscreen with
   QT_QPA_PLATFORM=offscreen and QT_QPA_FONTDIR=C:/Windows/Fonts (else no text),
   then widget.grab().save(...).

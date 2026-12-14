@@ -97,12 +97,17 @@ class Settings:
     ntfy_topic: str = ""
     ntfy_server: str = DEFAULT_NTFY_SERVER
     theme: str = "dark"  # "dark" or "light"
+    eye_comfort: bool = False  # warm colours with almost no blue light, in either theme
+    motion: str = "full"  # "full", "calm" or "off"
+    watch_sort: str = "added"  # order of the dashboard cards, see summary.SORTS
     start_with_system: bool = False
     minimize_to_tray: bool = True
     language: str = "en"
     default_currency: str = "CHF"
     paused: bool = False
     first_run_done: bool = False  # the first-run wizard was shown (or closed)
+    last_seen_version: str = ""  # whose "What's new" card was read ("" before 1.1)
+    alerts_seen_id: int = -1  # newest alert the user has seen (-1: not set yet)
 
     def __post_init__(self) -> None:
         self.plan_size = max(0, self.plan_size)
@@ -111,6 +116,8 @@ class Settings:
         self.min_interval_minutes = max(1, self.min_interval_minutes)
         if self.theme not in ("dark", "light"):
             self.theme = "dark"
+        if self.motion not in ("full", "calm", "off"):
+            self.motion = "full"
         for name in ("quiet_start", "quiet_end"):
             try:
                 parse_hhmm(getattr(self, name))

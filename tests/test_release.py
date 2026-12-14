@@ -70,10 +70,14 @@ def test_icon_files_are_bundled() -> None:
 def test_spec_bundles_the_runtime_resources() -> None:
     spec = (ROOT / "flightwatch.spec").read_text(encoding="utf-8")
     assert 'collect_data_files("flightwatch", subdir="resources")' in spec
+    assert '(str(ROOT / "CHANGELOG.md"), "flightwatch/resources")' in spec
     assert 'hiddenimports=["flightwatch.resources"]' in spec
     folder = resources.files("flightwatch.resources")
     for name in ("theme.qss", "airports.json", "icon.png", "icon.ico", "icon.icns"):
         assert folder.joinpath(name).is_file(), name
+    for weight in ("Regular", "Medium", "SemiBold"):
+        assert folder.joinpath("fonts", f"IBMPlexSans-{weight}.ttf").is_file()
+    assert folder.joinpath("fonts", "OFL.txt").is_file()  # the licence travels with the fonts
 
 
 package = load_script("package")

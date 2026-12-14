@@ -12,27 +12,25 @@ import secrets
 import string
 from dataclasses import replace
 
-from PySide6.QtCore import QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import QRectF, Qt, QUrl
+from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPaintEvent
 from PySide6.QtWidgets import (
     QDialog,
     QFrame,
-    QHBoxLayout,
     QLabel,
     QLineEdit,
-    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from flightwatch import alerts, config
 from flightwatch.serpapi_client import AccountInfo, SerpApiError
-from flightwatch.ui import icons, tasks, theme
+from flightwatch.ui import icons, motion, tasks, theme
 from flightwatch.ui.settings_view import NTFY_HELP, SERPAPI_SIGNUP, account_text, test_key
 from flightwatch.ui.store import Store
 from flightwatch.ui.theme import SPACE
 from flightwatch.ui.tray import app_icon
-from flightwatch.ui.widgets import button, hbox, label
+from flightwatch.ui.widgets import PageStack, button, hbox, label
 
 PAGES = 4
 
@@ -44,27 +42,41 @@ def suggest_topic() -> str:
 
 
 class Dots(QWidget):
-    """Step indicator: one dot per page, the current one wider."""
+    """Step indicator: one dot per page, a longer one glides to where you are."""
+
+    DOT, LONG, GAP = 6, 22, 6
 
     def __init__(self, count: int, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(6)
-        self._dots: list[QFrame] = []
-        for _ in range(count):
-            dot = QFrame()
-            dot.setFixedHeight(6)
-            self._dots.append(dot)
-            layout.addWidget(dot)
-        self.set_current(0)
+        self._count = count
+        self._at = 0.0
+        self._from = 0.0
+        self._index = 0
+        self._tween = motion.Tween(self, self._step)
+        self.setFixedSize((count - 1) * (self.DOT + self.GAP) + self.LONG, 12)
 
     def set_current(self, index: int) -> None:
+        self._index = index
+        self._from = self._at
+        self._tween.run(motion.GLIDE_MS if self.isVisible() else 0)
+
+    def _step(self, t: float) -> None:
+        self._at = motion.mix(self._from, self._index, t)
+        self.update()
+
+    def paintEvent(self, event: QPaintEvent) -> None:
         p = theme.current()
-        for i, dot in enumerate(self._dots):
-            dot.setFixedWidth(22 if i == index else 6)
-            colour = p.accent if i <= index else p.border_strong
-            dot.setStyleSheet(f"background: {colour}; border-radius: 3px;")
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        x, y = 0.0, (self.height() - self.DOT) / 2
+        for i in range(self._count):
+            near = max(0.0, 1.0 - abs(i - self._at))  # 1 for the current one, 0 for the rest
+            width = motion.mix(self.DOT, self.LONG, near)
+            painter.setBrush(QColor(p.accent if i <= self._at + 0.5 else p.border_strong))
+            painter.drawRoundedRect(QRectF(x, y, width, self.DOT), self.DOT / 2, self.DOT / 2)
+            x += width + self.GAP
+        painter.end()
 
 
 class FirstRunWizard(QDialog):
@@ -80,7 +92,7 @@ class FirstRunWizard(QDialog):
         self.resize(640, 520)
         self.setMinimumSize(560, 480)
 
-        self.stack = QStackedWidget()
+        self.stack = PageStack()
         self.stack.addWidget(self._welcome())
         self.stack.addWidget(self._key_page())
         self.stack.addWidget(self._ntfy_page())
@@ -231,7 +243,7 @@ class FirstRunWizard(QDialog):
 
     def go(self, index: int) -> None:
         index = max(0, min(PAGES - 1, index))
-        self.stack.setCurrentIndex(index)
+        self.stack.show_step(index)
         self.dots.set_current(index)
         self.back_button.setVisible(index > 0)
         self.skip_button.setVisible(index in (1, 2))

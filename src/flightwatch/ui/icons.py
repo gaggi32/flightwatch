@@ -39,7 +39,12 @@ _PATHS: dict[str, str] = {
     "arrow_up": '<path d="M12 19V5M6 11l6-6 6 6"/>',
     "arrow_down": '<path d="M12 5v14M6 13l6 6 6-6"/>',
     "close": '<path d="M6 6l12 12M18 6L6 18"/>',
-    "plane": '<path d="M3 13l18-8-6 15-3-6z"/><path d="M12 14l9-9"/>',
+    # The app's glyph: a paper plane.
+    "plane": '<path d="M20.5 4L3.5 10.8l6.2 2.9z"/><path d="M20.5 4l-5.6 15.5-5.2-5.8z"/>',
+    # Seen from above, flying right: the middle of a route line.
+    "jet": '<path fill="@c" stroke="none" d="M21.5 12c0-.8-.9-1.5-2-1.5h-4.7L10 3H7.6l2.2 7.5H5.6'
+    "L3.9 8.2H2.4L3.5 12l-1.1 3.8h1.5l1.7-2.3h4.2L7.6 21H10l4.8-7.5h4.7c1.1 0 2-.7 2-1.5z"
+    '"/>',
     "download": '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
     "calendar": '<rect x="4" y="5" width="16" height="15" rx="2"/>'
     '<path d="M4 10h16M9 3v4M15 3v4"/>',
@@ -53,12 +58,22 @@ _PATHS: dict[str, str] = {
     "alert": '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/>',
     "eye": '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/>'
     '<circle cx="12" cy="12" r="3"/>',
+    "sort": '<path d="M4 7h16M7 12h10M10 17h4"/>',
+    "more": '<circle cx="5.5" cy="12" r="1.3" fill="@c"/>'
+    '<circle cx="12" cy="12" r="1.3" fill="@c"/>'
+    '<circle cx="18.5" cy="12" r="1.3" fill="@c"/>',
+    "target": '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/>'
+    '<circle cx="12" cy="12" r=".8" fill="@c"/>',
+    "trend_down": '<path d="M3.5 7l6 6 4-4 7 7.5"/><path d="M20.5 11.5v5h-5"/>',
+    "trend_up": '<path d="M3.5 17l6-6 4 4 7-7.5"/><path d="M20.5 12.5v-5h-5"/>',
+    "tag": '<path d="M12.5 4H20v7.5l-8.5 8.5L4 12.5z"/><circle cx="16" cy="8" r="1.2"/>',
+    "star": '<path d="M12 4l2.4 5.1 5.6.7-4.1 3.8 1.1 5.5L12 16.4 7 19.1l1.1-5.5L4 9.8l5.6-.7z"/>',
     "list": '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.5M4.5 12h.5M4.5 18h.5"/>',
 }
 
 
 def svg(name: str, colour: str, stroke: float = 1.8) -> str:
-    body = _PATHS[name]
+    body = _PATHS[name].replace("@c", colour)
     return (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
         f'stroke="{colour}" stroke-width="{stroke}" stroke-linecap="round" '

@@ -55,9 +55,11 @@ def windows_version_info():
     )
 
 
-# theme.qss, airports.json, the debug fixture and the icons, at the paths
-# importlib.resources expects (flightwatch/resources/...).
+# theme.qss, airports.json, the fonts, the debug fixture and the icons, at the
+# paths importlib.resources expects (flightwatch/resources/...). The changelog
+# goes along for the "What's new" card.
 datas = collect_data_files("flightwatch", subdir="resources")
+datas += [(str(ROOT / "CHANGELOG.md"), "flightwatch/resources")]
 
 a = Analysis(
     [str(PACKAGE / "__main__.py")],

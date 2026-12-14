@@ -128,3 +128,9 @@ def test_alert_rules_from_bad_data() -> None:
     rules = AlertRules.from_dict({"target_price": "cheap", "drop_percent": 7, "x": 1})
     assert rules.target_price is None
     assert rules.drop_percent == 7
+
+
+def test_look_settings_round_trip_and_refuse_nonsense() -> None:
+    settings = Settings(eye_comfort=True, motion="calm", watch_sort="price", alerts_seen_id=7)
+    assert Settings.from_dict(settings.to_dict()) == settings
+    assert Settings.from_dict({"motion": "wild"}).motion == "full"

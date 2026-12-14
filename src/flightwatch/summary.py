@@ -12,11 +12,11 @@ from __future__ import annotations
 import csv
 import io
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
-from flightwatch import db, scheduler
+from flightwatch import airports, db, scheduler
 from flightwatch.checker import Rule
 
 SPARKLINE_POINTS = 30
@@ -114,6 +114,8 @@ class WatchSummary:
     pair: db.DatePair | None = None  # the date pair with that price
     change: int | None = None  # that pair's change since its previous successful check
     level: str | None = None  # Google price level of that check
+    typical_low: int | None = None  # Google's usual range at that check
+    typical_high: int | None = None
     booking_url: str | None = None
     sparkline: list[int] = field(default_factory=list)  # oldest first
     last_checked: datetime | None = None
@@ -124,11 +126,22 @@ class WatchSummary:
     def currency(self) -> str:
         return self.watch.currency
 
+    @property
+    def target(self) -> int | None:
+        rules = self.watch.rules
+        return rules.target_price if rules.target_enabled else None
+
+    @property
+    def usual_range(self) -> tuple[int, int] | None:
+        if self.typical_low is None or self.typical_high is None:
+            return None
+        return (self.typical_low, self.typical_high)
+
 
 def _pair_prices(conn: sqlite3.Connection, pair_id: int, limit: int) -> list[sqlite3.Row]:
     """Successful checks of one pair, newest first."""
     return conn.execute(
-        "SELECT id, price, price_level, booking_url FROM checks "
+        "SELECT id, price, price_level, typical_low, typical_high, booking_url FROM checks "
         "WHERE date_pair_id = ? AND error_kind IS NULL AND price IS NOT NULL "
         "ORDER BY checked_at DESC, id DESC LIMIT ?",
         (pair_id, limit),
@@ -166,6 +179,8 @@ def summarize(
         summary.price = price
         summary.pair = pair
         summary.level = rows[0]["price_level"]
+        summary.typical_low = rows[0]["typical_low"]
+        summary.typical_high = rows[0]["typical_high"]
         summary.booking_url = rows[0]["booking_url"]
         summary.sparkline = [r["price"] for r in reversed(rows)]
         if len(rows) > 1:
@@ -185,6 +200,96 @@ def summaries(
     conn: sqlite3.Connection, interval: timedelta | None, now: datetime, *, paused: bool = False
 ) -> list[WatchSummary]:
     return [summarize(conn, w, interval, now, paused=paused) for w in db.list_watches(conn)]
+
+
+# --- comparing a price with the usual range, the date pairs and the other watches -----------
+
+
+def usual_text(currency: str, price: int | None, usual: tuple[int, int] | None) -> tuple[str, str]:
+    """Where a price sits against Google's usual range: (text, tone)."""
+    if price is None or usual is None:
+        return ("", "")
+    low, high = usual
+    if price < low:
+        return (f"{money(currency, low - price)} below usual", "good")
+    if price > high:
+        return (f"{money(currency, price - high)} above usual", "bad")
+    return ("In the usual range", "muted")
+
+
+@dataclass(frozen=True)
+class PairPrice:
+    """The latest price of one date pair, for comparing a watch's dates."""
+
+    pair: db.DatePair
+    price: int | None
+    cheapest: bool = False
+
+
+def pair_prices(conn: sqlite3.Connection, watch: db.Watch) -> list[PairPrice]:
+    """Every date pair of the watch in date order; the cheapest active one is marked."""
+    latest: list[tuple[db.DatePair, int | None]] = []
+    for pair in watch.date_pairs:
+        rows = _pair_prices(conn, pair.id, 1) if pair.id is not None else []
+        latest.append((pair, rows[0]["price"] if rows else None))
+    known = [price for pair, price in latest if price is not None and pair.enabled]
+    best = min(known) if len(known) > 1 else None
+    return [
+        PairPrice(pair, price, cheapest=best is not None and pair.enabled and price == best)
+        for pair, price in latest
+    ]
+
+
+SORTS: dict[str, str] = {
+    "added": "Order added",
+    "price": "Lowest price",
+    "drop": "Biggest drop",
+    "departure": "Soonest departure",
+}
+
+
+def sort_summaries(items: Iterable[WatchSummary], key: str) -> list[WatchSummary]:
+    """The dashboard's order. Watches without the sorted-by value go last, ties keep their order."""
+
+    def drop(s: WatchSummary) -> float:
+        # In percent, so watches in different currencies and price classes compare.
+        if s.price is None or s.change is None or s.price - s.change <= 0:
+            return float("inf")
+        return s.change / (s.price - s.change)
+
+    def departure(s: WatchSummary) -> int:
+        pairs = s.watch.active_pairs or s.watch.date_pairs
+        return min((p.outbound.toordinal() for p in pairs), default=10**9)
+
+    if key == "price":
+        return sorted(items, key=lambda s: (s.price is None, s.price or 0))
+    if key == "drop":
+        return sorted(items, key=drop)
+    if key == "departure":
+        return sorted(items, key=departure)
+    return list(items)
+
+
+def places(codes: Sequence[str]) -> str:
+    """Airport codes as city names: "Quito, Guayaquil" (the code itself when unknown)."""
+    names: list[str] = []
+    for code in codes:
+        airport = airports.by_code(code)
+        name = (airport.city or airport.name) if airport else code
+        if name not in names:
+            names.append(name)
+    return ", ".join(names)
+
+
+def day_heading(day: date, today: date) -> str:
+    """ "Today", "Yesterday", "Sat 12 Dec" (with the year when it is not this one)."""
+    days = (today - day).days
+    if days == 0:
+        return "Today"
+    if days == 1:
+        return "Yesterday"
+    text = f"{day:%a} {day.day} {day:%b}"
+    return text if day.year == today.year else f"{text} {day.year}"
 
 
 # --- add/edit dialog: live interval estimate ----------------------------------------------

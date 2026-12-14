@@ -7,11 +7,14 @@ the app says so and can be brought back to a given watch (toast click).
 
 from __future__ import annotations
 
-from PySide6.QtCore import QSize, QTimer, Signal
-from PySide6.QtGui import QCloseEvent
+from collections.abc import Callable
+from functools import partial
+
+from PySide6.QtCore import QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QCloseEvent, QKeySequence, QShortcut, QShowEvent
 from PySide6.QtWidgets import QAbstractButton, QHBoxLayout, QMainWindow, QWidget
 
-from flightwatch import db, summary
+from flightwatch import __version__, changelog, db, summary
 from flightwatch.ui import theme
 from flightwatch.ui.alerts_view import AlertsPage
 from flightwatch.ui.dashboard import DashboardPage
@@ -25,6 +28,7 @@ from flightwatch.ui.wizard import FirstRunWizard
 
 WINDOW_TITLE = "FlightWatch"
 REFRESH_DELAY_MS = 30  # several signals in a row cause one refresh
+PAGES = ["dashboard", "alerts", "settings"]  # top to bottom in the sidebar, Ctrl+1 to Ctrl+3
 
 
 class MainWindow(QMainWindow):
@@ -42,7 +46,9 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(QSize(960, 640))
         self.close_to_tray = False  # set by the app: tray available and setting on
         self.requested_watch_id: int | None = None
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._quitting = False
+        self._greeted = False
         self.dialog: WatchDialog | None = None
         self.wizard: FirstRunWizard | None = None
 
@@ -92,7 +98,39 @@ class MainWindow(QMainWindow):
         ):
             signal.connect(self.schedule_refresh)
 
+        for n, key in enumerate(PAGES, start=1):
+            self._shortcut(f"Ctrl+{n}", partial(self.navigate, key))
+        self._shortcut("Ctrl+N", self.add_watch)
+        self._shortcut("Ctrl+,", lambda: self.navigate("settings"))
+        self._shortcut("Esc", self._go_back)
+        self.dashboard.whatsNewRead.connect(
+            lambda: self.store.update_prefs(last_seen_version=__version__)
+        )
+
         self.navigate("dashboard")
+
+    def _shortcut(self, keys: str, action: Callable[[], object]) -> None:
+        QShortcut(QKeySequence(keys), self).activated.connect(lambda: action())
+
+    def _go_back(self) -> None:
+        if self.current_page() is self.detail:
+            self.navigate("dashboard")
+
+    def show_whats_new(self) -> None:
+        """After an update: what changed since the version last seen (once)."""
+        settings = self.store.settings
+        if settings.last_seen_version == __version__:
+            return
+        entries = changelog.whats_new(
+            changelog.load(),
+            settings.last_seen_version,
+            __version__,
+            fresh=not settings.first_run_done,
+        )
+        if entries:
+            self.dashboard.show_whats_new(entries)
+        else:
+            self.store.update_prefs(last_seen_version=__version__)
 
     # --- navigation ---------------------------------------------------------------
 
@@ -105,17 +143,19 @@ class MainWindow(QMainWindow):
         ]
         if key == "settings":
             self.settings_page.load()
+        back = key == "dashboard" and self.current_page() is self.detail
+        self.refresh(page)  # first, so the page arrives with its content
         self.sidebar.select(key)
-        self.pages.show_page(page)
-        self.refresh()
+        self.pages.show_page(page, -1 if back else 0)
 
     def show_watch(self, watch_id: int | None) -> None:
         """Open the window at a watch (toast click, card click, sidebar)."""
         self.requested_watch_id = watch_id
         if watch_id is not None and self.detail.show_watch(watch_id):
+            deeper = 0 if self.current_page() is self.detail else 1
+            self.refresh(self.detail)
             self.sidebar.select(None, watch_id)
-            self.pages.show_page(self.detail)
-            self.refresh()
+            self.pages.show_page(self.detail, deeper)
         else:
             self.navigate("dashboard")
         self.bring_to_front()
@@ -166,18 +206,22 @@ class MainWindow(QMainWindow):
         self._status_timer.stop()
         self.dashboard.stop()
 
-    def refresh(self) -> None:
+    def refresh(self, page: QWidget | None = None) -> None:
+        """Bring a page (the one showing by default) and the sidebar up to date."""
         if self.store.closed:
             return
-        page = self.current_page()
+        page = page or self.current_page()
         if page is self.dashboard:
             self.dashboard.refresh()
         elif page is self.detail:
             self.detail.refresh()
         elif page is self.alerts:
             self.alerts.refresh()
+            if self.isVisible():
+                self.store.mark_alerts_seen()
         current = self.detail.watch_id if page is self.detail else None
         self.sidebar.set_watches(self.store.summaries(), current)
+        self.sidebar.set_alert_count(self.store.unseen_alerts())
         self._update_status()
 
     def _update_status(self) -> None:
@@ -200,13 +244,13 @@ class MainWindow(QMainWindow):
                 self.sidebar.set_status(f"Next check {text.lower()}", "good")
 
     def apply_theme(self) -> None:
-        self.sidebar.apply_theme()
         self.detail.apply_theme()
         self.settings_page.apply_theme_icons()
-        self.settings_page.theme_switch.set_value(theme.current().name)
+        self.settings_page.sync_look()
         for w in self.findChildren(QWidget):
             if isinstance(w, QAbstractButton) and w.property("iconName"):
                 refresh_icon(w)
+        self.sidebar.apply_theme()  # last: its icons have a size of their own
         self.refresh()
         self.update()
 
@@ -225,6 +269,13 @@ class MainWindow(QMainWindow):
         self.show()
         self.raise_()
         self.activateWindow()
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        if not self._greeted:  # also when the app started in the tray and opens later
+            self._greeted = True
+            self.setFocus()  # not on the first button, which then looks chosen
+            self.show_whats_new()
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if self.close_to_tray and not self._quitting:

@@ -1,20 +1,20 @@
-"""Settings (SPEC 7): SerpApi key, budget, quiet hours, ntfy, theme, system options.
+"""Settings (SPEC 7): SerpApi key, budget, quiet hours, ntfy, look, system options.
 
-The key field is masked and "Test key" calls SerpApi's free Account API in
-a worker thread. Changes are applied with "Save changes"; the theme switches
-(and is saved) at once so it can be previewed.
+Each group is a panel of rows: what it is and a hint on the left, the control
+on the right. The key field is masked and "Test key" calls SerpApi's free
+Account API in a worker thread. Changes are applied with "Save changes"; the
+look (theme, eye comfort, motion) changes and is saved at once, to try it out.
 """
 
 from __future__ import annotations
 
 from dataclasses import replace
 
-from PySide6.QtCore import QTime, QUrl, Signal
+from PySide6.QtCore import Qt, QTime, QUrl, Signal
 from PySide6.QtGui import QAction, QDesktopServices
 from PySide6.QtWidgets import (
     QComboBox,
     QFrame,
-    QGridLayout,
     QLabel,
     QLineEdit,
     QScrollArea,
@@ -30,10 +30,21 @@ from flightwatch.serpapi_client import AccountInfo, SerpApiClient, SerpApiError
 from flightwatch.ui import icons, tasks, theme
 from flightwatch.ui.store import Store
 from flightwatch.ui.theme import SPACE
-from flightwatch.ui.widgets import Card, Segmented, Toggle, button, hbox, label, refresh_icon
+from flightwatch.ui.widgets import (
+    RowPanel,
+    Segmented,
+    Toggle,
+    button,
+    capped,
+    hbox,
+    label,
+    refresh_icon,
+)
 
 SERPAPI_SIGNUP = "https://serpapi.com/users/sign_up"
 NTFY_HELP = "https://docs.ntfy.sh/subscribe/phone/"
+COLUMN_WIDTH = 760
+FIELD_WIDTH = 300
 CURRENCIES = ["CHF", "EUR", "USD", "GBP", "CAD", "AUD", "SEK", "NOK", "DKK", "PLN", "JPY"]
 
 
@@ -65,34 +76,32 @@ def account_text(info: AccountInfo) -> str:
     return " ".join(parts)
 
 
-def section(title: str, text: str = "") -> tuple[Card, QGridLayout]:
-    card = Card("section")
-    card.body.setContentsMargins(3 * SPACE, 2 * SPACE + 4, 3 * SPACE, 3 * SPACE)
-    card.body.setSpacing(SPACE)
-    card.body.addWidget(label(title, "h2"))
-    if text:
-        card.body.addWidget(label(text, "caption", wrap=True))
-    card.body.addSpacing(4)
-    grid = QGridLayout()
-    grid.setHorizontalSpacing(3 * SPACE)
-    grid.setVerticalSpacing(12)
-    grid.setColumnMinimumWidth(0, 180)
-    grid.setColumnStretch(2, 1)
-    card.body.addLayout(grid)
-    return card, grid
+class Section(QWidget):
+    """A group: its name, what it is about, and a panel of rows split by hairlines."""
+
+    def __init__(self, title: str, text: str = "") -> None:
+        super().__init__()
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(2)
+        outer.addWidget(label(title, "h2"))
+        if text:
+            outer.addWidget(label(text, "caption", wrap=True))
+        outer.addSpacing(SPACE)
+        self.panel = RowPanel()
+        outer.addWidget(self.panel)
+
+    def add(self, title: str, control: QWidget, hint: str | QLabel = "") -> None:
+        self.panel.add(title, control, hint=hint)
+
+    def add_foot(self, *widgets: QWidget) -> None:
+        self.panel.add_foot(*widgets)
 
 
-def add_row(grid: QGridLayout, text: str, widget: QWidget, note: str | QWidget = "") -> None:
-    row = grid.rowCount()
-    grid.addWidget(label(text), row, 0)
-    grid.addWidget(widget, row, 1)
-    if isinstance(note, QWidget):
-        holder = QWidget()
-        # A wrapping note gets the whole column; a button keeps its size.
-        holder.setLayout(hbox(note) if isinstance(note, QLabel) else hbox(note, None))
-        grid.addWidget(holder, row, 2)
-    elif note:
-        grid.addWidget(label(note, "caption", wrap=True), row, 2)
+def _line(*widgets: QWidget) -> QWidget:
+    holder = QWidget()
+    holder.setLayout(hbox(*widgets, None, spacing=12))
+    return holder
 
 
 class SettingsPage(QWidget):
@@ -103,29 +112,29 @@ class SettingsPage(QWidget):
         self.setObjectName("page")
         self.store = store
         self._loading = False
+        self._syncing = False
         self._stored_key = ""
 
         # SerpApi
         self.key_edit = QLineEdit()
         self.key_edit.setEchoMode(QLineEdit.EchoMode.Password)
         self.key_edit.setPlaceholderText("Paste your SerpApi API key")
-        self.key_edit.setMinimumWidth(320)
+        self.key_edit.setFixedWidth(FIELD_WIDTH)
         self._eye = QAction(self.key_edit)
         self._eye.setToolTip("Show or hide the key")
         self._eye.triggered.connect(self._toggle_key_visible)
         self.key_edit.addAction(self._eye, QLineEdit.ActionPosition.TrailingPosition)
         self.test_key_button = button("Test key", None, "key")
-        self.key_result = label("", "caption", wrap=True)
+        self.key_result = label("", "hint", wrap=True)
         self.signup = button("Get a free SerpApi key", "link")
         self.signup.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(SERPAPI_SIGNUP)))
-        api, g = section(
+        api = Section(
             "SerpApi",
-            "FlightWatch gets Google Flights prices through SerpApi. The key is kept in your "
-            "system keyring, never in a file.",
+            "Google Flights prices come through SerpApi. Your key is kept in the system keyring, "
+            "never in a file.",
         )
-        add_row(g, "API key", self.key_edit, self.test_key_button)
-        g.addWidget(self.key_result, g.rowCount(), 1, 1, 2)
-        g.addWidget(self.signup, g.rowCount(), 1, 1, 2)
+        api.add("API key", self.key_edit, self.key_result)
+        api.add_foot(_line(self.test_key_button, self.signup))
 
         # budget
         self.plan_size = QSpinBox()
@@ -141,21 +150,20 @@ class SettingsPage(QWidget):
         self.min_interval.setRange(5, 24 * 60)
         self.min_interval.setSingleStep(5)
         self.min_interval.setSuffix(" min")
-        self.budget_note = label("", "caption", wrap=True)
-        budget, g = section(
+        for spin in (self.plan_size, self.budget_spin, self.billing_day, self.min_interval):
+            spin.setFixedWidth(150)
+        self.budget_note = label("", "hint", wrap=True)
+        budget = Section(
             "Search budget",
             "Checks are spread over the month so the budget lasts until it resets.",
         )
-        add_row(
-            g, "SerpApi plan size", self.plan_size, "Searches per month in your plan (free: 250)."
-        )
-        add_row(g, "FlightWatch may use", self.budget_spin, self.budget_note)
-        add_row(g, "Billing day", self.billing_day, "Day of the month your SerpApi quota resets.")
-        add_row(
-            g,
+        budget.add("SerpApi plan", self.plan_size, "Searches per month in your plan. Free: 250.")
+        budget.add("FlightWatch may use", self.budget_spin, self.budget_note)
+        budget.add("Billing day", self.billing_day, "The day of the month your quota resets.")
+        budget.add(
             "Shortest interval",
             self.min_interval,
-            "Never check a date pair more often than this.",
+            "Never check the same dates more often than this.",
         )
 
         # quiet hours
@@ -164,16 +172,14 @@ class SettingsPage(QWidget):
         self.quiet_end = QTimeEdit()
         for edit in (self.quiet_start, self.quiet_end):
             edit.setDisplayFormat("HH:mm")
-            edit.setMinimumWidth(90)
-        quiet, g = section(
+            edit.setFixedWidth(76)
+        quiet = Section(
             "Quiet hours",
-            "Checks keep running, but alerts are held and sent as one summary when quiet "
-            "hours end.",
+            "Checks keep running. Alerts wait and arrive as one summary when quiet hours end.",
         )
-        add_row(g, "Hold alerts at night", self.quiet_toggle)
-        times = self._quiet_times = QWidget()
-        times.setLayout(hbox(self.quiet_start, label("to", "muted"), self.quiet_end, None))
-        add_row(g, "Hours", times)
+        quiet.add("Hold alerts at night", self.quiet_toggle)
+        times = self._quiet_times = _line(self.quiet_start, label("to", "muted"), self.quiet_end)
+        quiet.add("From and until", times)
         self.quiet_toggle.toggled.connect(times.setEnabled)
 
         # notifications
@@ -183,42 +189,54 @@ class SettingsPage(QWidget):
         self.ntfy_server.setPlaceholderText(config.DEFAULT_NTFY_SERVER)
         self.test_phone = button("Send test to phone", None, "phone")
         self.test_desktop = button("Show test desktop alert", None, "bell")
-        self.ntfy_result = label("", "caption", wrap=True)
+        self.ntfy_result = label("", "hint", wrap=True)
+        for field in (self.ntfy_topic, self.ntfy_server):
+            field.setFixedWidth(FIELD_WIDTH)
         ntfy_help = button("How to get alerts on your phone", "link")
         ntfy_help.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(NTFY_HELP)))
-        notify, g = section(
-            "Notifications",
-            "Desktop alerts come from the tray icon. Phone alerts use ntfy: install the ntfy app "
-            "and subscribe to the same topic. Anyone who knows the topic can read it.",
+        notify = Section(
+            "Alerts",
+            "On this computer they come from the tray icon. On your phone they come through the "
+            "free ntfy app: subscribe there to the topic you enter here.",
         )
-        add_row(g, "ntfy topic", self.ntfy_topic)
-        add_row(g, "ntfy server", self.ntfy_server, "Leave as is unless you run your own.")
-        buttons = QWidget()
-        buttons.setLayout(hbox(self.test_phone, self.test_desktop, None))
-        g.addWidget(buttons, g.rowCount(), 1, 1, 2)
-        g.addWidget(self.ntfy_result, g.rowCount(), 1, 1, 2)
-        g.addWidget(ntfy_help, g.rowCount(), 1, 1, 2)
+        notify.add(
+            "ntfy topic", self.ntfy_topic, "Anyone who knows it can read along, so make it odd."
+        )
+        notify.add("ntfy server", self.ntfy_server, "Leave it unless you run your own.")
+        notify.add_foot(
+            _line(self.test_phone, self.test_desktop), self.ntfy_result, _line(ntfy_help)
+        )
 
         # appearance and system
         self.theme_switch = Segmented([("Dark", "dark"), ("Light", "light")])
+        self.eye_toggle = Toggle()
+        self.motion_switch = Segmented([("Full", "full"), ("Calm", "calm"), ("Off", "off")])
+        look = Section("Look", "Changes here show at once and need no saving.")
+        look.add("Theme", self.theme_switch)
+        look.add("Eye comfort", self.eye_toggle, "Warmer and softer colours, for long evenings.")
+        look.add(
+            "Motion",
+            self.motion_switch,
+            "Calm fades without sliding. Off shows everything at once.",
+        )
+
         self.currency = QComboBox()
         self.currency.setEditable(True)
+        self.currency.setFixedWidth(100)
         self.currency.addItems(CURRENCIES)
         self.autostart = Toggle()
         self.tray_toggle = Toggle()
-        app_card, g = section("App")
-        add_row(g, "Theme", self.theme_switch, "Applied right away.")
-        add_row(g, "Default currency", self.currency, "For new watches.")
-        add_row(g, "Start with the system", self.autostart, "Starts in the tray when you log in.")
-        add_row(
-            g,
-            "Minimise to tray on close",
+        app_group = Section("App")
+        app_group.add("Currency", self.currency, "For new watches. Existing ones keep theirs.")
+        app_group.add("Start with the system", self.autostart, "Opens in the tray when you log in.")
+        app_group.add(
+            "Keep running when closed",
             self.tray_toggle,
-            "Closing the window keeps checks running.",
+            "Closing the window leaves FlightWatch in the tray, still checking.",
         )
 
         # footer
-        self.dirty_label = label("", "caption")
+        self.dirty_label = label("", "hint")
         self.save_button = button("Save changes", "primary", "check")
         self.discard_button = button("Discard", "ghost")
         footer = QFrame()
@@ -230,16 +248,16 @@ class SettingsPage(QWidget):
         body = QWidget()
         body.setObjectName("scrollBody")
         layout = QVBoxLayout(body)
-        layout.setContentsMargins(4 * SPACE, 3 * SPACE, 4 * SPACE, 4 * SPACE)
-        layout.setSpacing(2 * SPACE)
+        layout.setContentsMargins(4 * SPACE, 3 * SPACE, 4 * SPACE, 5 * SPACE)
+        layout.setSpacing(4 * SPACE)
         layout.addWidget(label("Settings", "title"))
-        for card in (api, budget, quiet, notify, app_card):
-            card.setMaximumWidth(920)
-            layout.addWidget(card)
+        for group in (look, api, budget, quiet, notify, app_group):
+            layout.addLayout(capped(group, COLUMN_WIDTH))
         layout.addStretch(1)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setWidget(body)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -254,6 +272,8 @@ class SettingsPage(QWidget):
         self.save_button.clicked.connect(self.save)
         self.discard_button.clicked.connect(self.load)
         self.theme_switch.changed.connect(self._on_theme)
+        self.eye_toggle.toggled.connect(self._on_eye_comfort)
+        self.motion_switch.changed.connect(self._on_motion)
         for line_edit in (self.key_edit, self.ntfy_topic, self.ntfy_server):
             line_edit.textChanged.connect(self._mark)
         for spin in (self.plan_size, self.budget_spin, self.billing_day, self.min_interval):
@@ -282,16 +302,18 @@ class SettingsPage(QWidget):
         self._quiet_times.setEnabled(s.quiet_hours_enabled)
         self.ntfy_topic.setText(s.ntfy_topic)
         self.ntfy_server.setText(s.ntfy_server)
-        self.theme_switch.set_value(s.theme)
+        self.sync_look()
         if self.currency.findText(s.default_currency) < 0:
             self.currency.addItem(s.default_currency)
         self.currency.setCurrentText(s.default_currency)
         self.autostart.setChecked(s.start_with_system)
         self.tray_toggle.setChecked(s.minimize_to_tray)
         self.key_result.setText(
-            "Key saved in the system keyring." if self._stored_key else "No key saved yet."
+            "Saved in the system keyring." if self._stored_key else "No key saved yet."
         )
-        self.ntfy_result.setText("")
+        theme.set_prop(self.key_result, "role", "hint")
+        theme.set_prop(self.key_result, "tone", None)
+        self.ntfy_result.hide()
         self._loading = False
         self._mark()
         self.apply_theme_icons()
@@ -334,7 +356,7 @@ class SettingsPage(QWidget):
         self.save_button.setEnabled(dirty and not error)
         self.discard_button.setEnabled(dirty)
         self.dirty_label.setText(error or ("You have unsaved changes." if dirty else ""))
-        theme.set_prop(self.dirty_label, "role", "error" if error else "caption")
+        theme.set_prop(self.dirty_label, "role", "error" if error else "hint")
         plan, budget = self.plan_size.value(), self.budget_spin.value()
         self.budget_note.setText(
             "More than your plan has: SerpApi will refuse searches once the plan is used up."
@@ -416,15 +438,35 @@ class SettingsPage(QWidget):
 
         tasks.run(lambda: alerts.send_test_ntfy(settings), done, failed)
 
-    def _show_result(self, widget: QWidget, text: str, *, error: bool) -> None:
-        widget.setText(text)  # type: ignore[attr-defined]
-        theme.set_prop(widget, "role", "error" if error else "caption")
+    def _show_result(self, widget: QLabel, text: str, *, error: bool) -> None:
+        widget.setText(text)
+        widget.show()
+        theme.set_prop(widget, "role", "error" if error else "hint")
         theme.set_prop(widget, "tone", None if error else "good")
 
     def _on_theme(self, value: object) -> None:
         if self._loading:
             return
         self.store.themeChanged.emit(str(value))
+
+    def _on_eye_comfort(self, on: bool) -> None:
+        if self._syncing:
+            return
+        self.store.update_prefs(eye_comfort=on)
+        self.store.themeChanged.emit(self.store.settings.theme)
+
+    def _on_motion(self, value: object) -> None:
+        self.store.update_prefs(motion=str(value))
+
+    def sync_look(self) -> None:
+        """The theme can also be switched from the sidebar."""
+        self._syncing = True
+        s = self.store.settings
+        self.theme_switch.set_value(theme.current().name)
+        if self.eye_toggle.isChecked() != s.eye_comfort:
+            self.eye_toggle.setChecked(s.eye_comfort)
+        self.motion_switch.set_value(s.motion)
+        self._syncing = False
 
     def apply_theme_icons(self) -> None:
         self._eye.setIcon(icons.icon("eye", theme.current().text_muted, 16))

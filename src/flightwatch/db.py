@@ -633,6 +633,15 @@ def list_alerts(
     return [_alert_from_row(row) for row in conn.execute(sql, args).fetchall()]
 
 
+def newest_alert_id(conn: sqlite3.Connection) -> int:
+    return int(conn.execute("SELECT COALESCE(MAX(id), 0) FROM alerts").fetchone()[0])
+
+
+def alerts_since(conn: sqlite3.Connection, alert_id: int) -> int:
+    """How many alerts came after the given one."""
+    return int(conn.execute("SELECT COUNT(*) FROM alerts WHERE id > ?", (alert_id,)).fetchone()[0])
+
+
 def set_alert_status(conn: sqlite3.Connection, alert_ids: Iterable[int], status: str) -> None:
     ids = list(alert_ids)
     if not ids:

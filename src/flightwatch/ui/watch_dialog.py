@@ -12,8 +12,17 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import date, timedelta
 
-from PySide6.QtCore import QDate, QSize, QStringListModel, Qt, Signal
-from PySide6.QtGui import QColor, QKeyEvent, QTextCharFormat
+from PySide6.QtCore import QDate, QPointF, QRect, QRectF, QSize, QStringListModel, Qt, Signal
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QKeyEvent,
+    QPainter,
+    QPaintEvent,
+    QPen,
+    QShowEvent,
+    QTextCharFormat,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCalendarWidget,
@@ -43,17 +52,20 @@ from flightwatch import airports, datepairs, db
 from flightwatch.config import AlertRules
 from flightwatch.serpapi_client import MaxStops, TravelClass, TripType
 from flightwatch.summary import CABIN_LABELS, STOPS_LABELS
-from flightwatch.ui import icons, theme
+from flightwatch.ui import icons, motion, theme
 from flightwatch.ui.store import Store
 from flightwatch.ui.theme import SPACE
 from flightwatch.ui.widgets import (
     Card,
     FlowLayout,
+    PageStack,
+    RowPanel,
     Segmented,
     Toggle,
     button,
     hbox,
     label,
+    refresh_icon,
 )
 
 CURRENCIES = ["CHF", "EUR", "USD", "GBP", "CAD", "AUD", "NZD", "JPY", "SEK", "NOK", "DKK", "PLN",
@@ -70,9 +82,37 @@ def pydate(q: QDate) -> date:
     return date(q.year(), q.month(), q.day())
 
 
+class Calendar(QCalendarWidget):
+    """Draws its own days: a rounded one for the chosen day, a ring for today."""
+
+    def paintCell(self, painter: QPainter, rect: QRect, day: QDate | date) -> None:
+        p = theme.current()
+        cell = day if isinstance(day, QDate) else qdate(day)
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.fillRect(rect, QColor(p.surface))
+        pill = QRectF(0, 0, 32, 28)
+        pill.moveCenter(QRectF(rect).center())
+        ink = p.text
+        if cell == self.selectedDate():
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(p.accent))
+            painter.drawRoundedRect(pill, 8, 8)
+            ink = p.on_accent
+        elif cell == QDate.currentDate():
+            painter.setPen(QPen(QColor(p.border_strong), 1))
+            painter.drawRoundedRect(pill, 8, 8)
+        if cell < self.minimumDate() or cell.month() != self.monthShown():
+            ink = p.text_faint if cell != self.selectedDate() else ink
+        painter.setPen(QColor(ink))
+        painter.drawText(rect, int(Qt.AlignmentFlag.AlignCenter), str(cell.day()))
+        painter.restore()
+
+
 def date_edit(value: date, minimum: date) -> QDateEdit:
     edit = QDateEdit(qdate(value))
     edit.setCalendarPopup(True)
+    edit.setCalendarWidget(Calendar())
     edit.setDisplayFormat("ddd d MMM yyyy")
     edit.setMinimumDate(qdate(minimum))
     edit.setMinimumWidth(150)
@@ -319,6 +359,46 @@ def field(caption: str | QLabel, widget: QWidget) -> QWidget:
     return box
 
 
+class StepButton(QPushButton):
+    """A step in the rail: its number, or a tick once it is filled in."""
+
+    def __init__(self, number: int, text: str, parent: QWidget | None = None) -> None:
+        super().__init__(text, parent)
+        self.setObjectName("stepButton")
+        self.setCheckable(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.number = number
+        self.done = False
+
+    def set_done(self, done: bool) -> None:
+        if done != self.done:
+            self.done = done
+            self.update()
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        super().paintEvent(event)  # the text, with room for the mark on its left
+        p = theme.current()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        disc = QRectF(10.5, (self.height() - 21) / 2, 21, 21)
+        if self.isChecked():
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(p.accent))
+        else:
+            painter.setPen(QPen(QColor(p.border_strong), 1))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawEllipse(disc)
+        if self.done and not self.isChecked():
+            painter.drawPixmap(disc.topLeft() + QPointF(4, 4.5), icons.pixmap("check", p.good, 13))
+        else:
+            font = QFont(self.font())
+            font.setPixelSize(12)
+            painter.setFont(font)
+            painter.setPen(QColor(p.on_accent if self.isChecked() else p.text_faint))
+            painter.drawText(disc, int(Qt.AlignmentFlag.AlignCenter), str(self.number))
+        painter.end()
+
+
 # --- dialog -------------------------------------------------------------------------------
 
 
@@ -353,18 +433,18 @@ class WatchDialog(QDialog):
         rail_layout.setSpacing(4)
         rail_layout.addWidget(label("Edit watch" if watch else "New watch", "h2"))
         rail_layout.addSpacing(2 * SPACE)
-        self._step_buttons: list[QPushButton] = []
+        self._mark = QFrame(rail)
+        self._mark.setObjectName("navMark")
+        self._glide = motion.Glide(self._mark)
+        self._step_buttons: list[StepButton] = []
         for i, name in enumerate(STEPS):
-            btn = QPushButton(f"{i + 1}   {name}")
-            btn.setObjectName("stepButton")
-            btn.setCheckable(True)
-            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn = StepButton(i + 1, name)
             btn.clicked.connect(lambda _=False, i=i: self.go(i))
             self._step_buttons.append(btn)
             rail_layout.addWidget(btn)
         rail_layout.addStretch(1)
 
-        self.stack = QStackedWidget()
+        self.stack = PageStack()
         self.stack.addWidget(self._route_page())
         self.stack.addWidget(self._dates_page())
         self.stack.addWidget(self._travel_page())
@@ -376,14 +456,14 @@ class WatchDialog(QDialog):
         footer.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.clock = label()
         self.estimate = label("", "caption", wrap=True)
-        self.back_button = button("Back")
-        self.next_button = button("Next", "primary")
+        self.back_button = button("Back", "ghost")
+        # Editing is done from any step, so there "Save changes" is the main button.
+        self.next_button = button("Next", None if watch else "primary")
         self.save_button = button("Save watch" if not watch else "Save changes", "primary")
         self.cancel_button = button("Cancel", "ghost")
         f = hbox(
             self.clock,
             self.estimate,
-            None,
             self.cancel_button,
             self.back_button,
             self.next_button,
@@ -454,6 +534,7 @@ class WatchDialog(QDialog):
             ]
         ):
             caption = label(text, "h3")
+            caption.setFixedHeight(34)  # level with the first line of its field
             grid.addWidget(caption, row, 0, Qt.AlignmentFlag.AlignTop)
             grid.addWidget(widget, row, 1)
         grid.setColumnMinimumWidth(0, 64)
@@ -499,25 +580,25 @@ class WatchDialog(QDialog):
         stay.setLayout(hbox(self.gen_stay, self.gen_unit, spacing=4))
         self.stay_field = field("Stay", stay)
         weekly = QWidget()
-        weekly.setLayout(
-            hbox(
-                field("Every", self.gen_weekday),
-                field("From", self.gen_from),
-                field("Until", self.gen_to),
-                self.stay_field,
-                None,
-                spacing=12,
-            )
-        )
+        grid = QGridLayout(weekly)  # two rows: four fields do not fit beside each other
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(12)
+        grid.addWidget(field("Every", self.gen_weekday), 0, 0)
+        grid.addWidget(self.stay_field, 0, 1)
+        grid.addWidget(field("From", self.gen_from), 1, 0)
+        grid.addWidget(field("Until", self.gen_to), 1, 1)
+        grid.setColumnStretch(2, 1)
         self.date_inputs = QStackedWidget()
         self.date_inputs.addWidget(single)
         self.date_inputs.addWidget(weekly)
         self.date_inputs.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        self._fit_date_inputs()
         add.body.addWidget(self.date_inputs)
 
         # What the button will add, then the button itself.
         self.add_preview = label("", "caption", wrap=True)
-        self.add_pair_button = button("Add", "primary", "plus")
+        self.add_pair_button = button("Add", None, "plus")
         self.gen_button = self.add_pair_button  # one button for both modes
         footer = QHBoxLayout()
         footer.setSpacing(2 * SPACE)
@@ -572,50 +653,34 @@ class WatchDialog(QDialog):
         self.currency.setEditable(True)
         self.currency.addItems(CURRENCIES)
         self.currency.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(2 * SPACE)
-        grid.setVerticalSpacing(2 * SPACE)
-        for row, (text, widget, note) in enumerate(
-            [
-                ("Travellers", self.adults, ""),
-                ("Cabin", self.cabin, ""),
-                ("Stops", self.stops, ""),
-                ("Currency", self.currency, "Prices and alert amounts use this currency."),
-            ]
+        panel = RowPanel()
+        for title, widget, hint in (
+            ("Travellers", self.adults, ""),
+            ("Cabin", self.cabin, ""),
+            ("Stops", self.stops, ""),
+            ("Currency", self.currency, "For the prices and the alert amounts."),
         ):
-            grid.addWidget(label(text, "h3"), row, 0)
-            widget.setMinimumWidth(220)
-            grid.addWidget(widget, row, 1)
-            grid.addWidget(label(note, "caption"), row, 2)
-        grid.setColumnStretch(2, 1)
-        layout.addLayout(grid)
+            widget.setFixedWidth(220)
+            panel.add(title, widget, hint=hint)
+        layout.addWidget(panel)
         layout.addStretch(1)
         self.currency.currentTextChanged.connect(self._update_currency_labels)
         return page
 
-    def _rule_row(self, title: str, text: str, *fields: QWidget) -> tuple[Toggle, Card]:
-        card = Card()
-        card.body.setContentsMargins(2 * SPACE, 12, 2 * SPACE, 12)
+    @staticmethod
+    def _rule_row(panel: RowPanel, title: str, text: str, *fields: QWidget) -> Toggle:
         toggle = Toggle()
-        box = QVBoxLayout()
-        box.setSpacing(2)
-        box.addWidget(label(title, "h3"))
-        box.addWidget(label(text, "caption", wrap=True))
-        row = QHBoxLayout()
-        row.setSpacing(2 * SPACE)
-        row.addWidget(toggle, 0, Qt.AlignmentFlag.AlignVCenter)
-        row.addLayout(box, 1)
         for f in fields:
-            row.addWidget(f, 0, Qt.AlignmentFlag.AlignVCenter)
+            f.setAccessibleName(f"{title}: amount")
             toggle.toggled.connect(f.setEnabled)
-        card.body.addLayout(row)
-        return toggle, card
+        panel.add(title, *fields, toggle, hint=text)
+        return toggle
 
     def _money_spin(self, maximum: int = 100_000) -> QSpinBox:
         spin = QSpinBox()
         spin.setRange(1, maximum)
         spin.setSingleStep(10)
-        spin.setMinimumWidth(130)
+        spin.setFixedWidth(124)
         spin.setProperty("money", True)
         return spin
 
@@ -629,35 +694,45 @@ class WatchDialog(QDialog):
         self.drop_percent = QSpinBox()
         self.drop_percent.setRange(1, 90)
         self.drop_percent.setSuffix(" %")
+        self.drop_percent.setFixedWidth(72)
         self.rise_amount = self._money_spin()
-        self.target_toggle, c1 = self._rule_row(
+        panel = RowPanel()
+        self.target_toggle = self._rule_row(
+            panel,
             "Target price",
             "Alert when the price is at or below this, and again if it drops further.",
             self.target_price,
         )
-        self.drop_toggle, c2 = self._rule_row(
+        self.drop_toggle = self._rule_row(
+            panel,
             "Price drop",
             "A drop of at least this much since the last check, or this far below "
             "the lowest price seen.",
             self.drop_amount,
             self.drop_percent,
         )
-        self.low_toggle, c3 = self._rule_row(
-            "Google says low", "When Google's price rating changes to low."
+        self.low_toggle = self._rule_row(
+            panel,
+            "Google says low",
+            "When Google's price rating changes to low.",
         )
-        self.atl_toggle, c4 = self._rule_row(
-            "New all-time low", "The cheapest price this watch has seen."
+        self.atl_toggle = self._rule_row(
+            panel,
+            "New all-time low",
+            "The cheapest price this watch has seen.",
         )
-        self.rise_toggle, c5 = self._rule_row(
+        self.rise_toggle = self._rule_row(
+            panel,
             "Price rise",
             'A "book soon" warning when the price goes up by at least this much.',
             self.rise_amount,
         )
-        self.errors_toggle, c6 = self._rule_row(
-            "Problems", "Budget almost used up, invalid API key, or three failed checks in a row."
+        self.errors_toggle = self._rule_row(
+            panel,
+            "Problems",
+            "Budget almost used up, invalid API key, or three failed checks in a row.",
         )
-        for card in (c1, c2, c3, c4, c5, c6):
-            layout.addWidget(card)
+        layout.addWidget(panel)
         layout.addStretch(1)
         return page
 
@@ -729,8 +804,20 @@ class WatchDialog(QDialog):
     def weekly_mode(self) -> bool:
         return self.date_mode.value() == "weekly"
 
+    def _fit_date_inputs(self) -> None:
+        """As tall as the fields showing, not as the taller of the two sets."""
+        for i in range(self.date_inputs.count()):
+            page = self.date_inputs.widget(i)
+            if page is not None:
+                shown = i == self.date_inputs.currentIndex()
+                page.setSizePolicy(
+                    QSizePolicy.Policy.Preferred,
+                    QSizePolicy.Policy.Preferred if shown else QSizePolicy.Policy.Ignored,
+                )
+
     def _on_date_mode(self, _value: object = None) -> None:
         self.date_inputs.setCurrentIndex(1 if self.weekly_mode else 0)
+        self._fit_date_inputs()
         self._update_add_preview()
 
     def _add_clicked(self) -> None:
@@ -828,6 +915,10 @@ class WatchDialog(QDialog):
         self.pair_list.setVisible(has_pairs)
         self.pairs_empty.setVisible(not has_pairs)
         self.clear_button.setVisible(has_pairs)
+        # Adding is the thing to do until there is a date; then it is going on.
+        self.add_pair_button.setProperty("variant", None if has_pairs else "primary")
+        theme.repolish(self.add_pair_button)
+        refresh_icon(self.add_pair_button)
         self._validate()
 
     def active_pairs(self) -> list[db.DatePair]:
@@ -890,7 +981,7 @@ class WatchDialog(QDialog):
         if step > current and not all(self.step_valid(s) for s in range(current, step)):
             self._validate()
             return
-        self.stack.setCurrentIndex(step)
+        self.stack.show_step(step)
         self._update_buttons()
         first = [self.origins.input, self.date_mode, self.adults, self.target_toggle][step]
         first.setFocus()
@@ -901,12 +992,25 @@ class WatchDialog(QDialog):
             btn.setChecked(i == step)
             reachable = all(self.step_valid(s) for s in range(0, i))
             btn.setEnabled(reachable)
+            # A new watch has not been through the later steps yet.
+            btn.set_done(reachable and self.step_valid(i) and (i < step or bool(self.editing)))
+        self._place_mark(animate=True)
         self.back_button.setVisible(step > 0)
         last = step == len(STEPS) - 1
         self.next_button.setVisible(not last)
         self.next_button.setEnabled(self.step_valid(step))
         self.save_button.setVisible(last or self.editing is not None)
         self.save_button.setEnabled(self.can_save())
+
+    def _place_mark(self, *, animate: bool) -> None:
+        button_ = self._step_buttons[self.stack.currentIndex()]
+        if self.isVisible():
+            self._mark.lower()
+            self._glide.to(button_.geometry(), animate=animate)
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        self._place_mark(animate=False)
 
     # --- result -------------------------------------------------------------------
 

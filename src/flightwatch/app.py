@@ -22,9 +22,9 @@ from PySide6.QtCore import QLocale, QObject, Qt, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
-from flightwatch import __version__, alerts, autostart, config, db, debug, scheduler
+from flightwatch import __version__, alerts, autostart, changelog, config, db, debug, scheduler
 from flightwatch.background import BatchOutcome, CheckRunner, describe
-from flightwatch.ui import theme
+from flightwatch.ui import motion, theme
 from flightwatch.ui.main_window import MainWindow
 from flightwatch.ui.store import Store
 from flightwatch.ui.tray import TrayIcon, app_icon
@@ -114,7 +114,8 @@ class Controller(QObject):
         super().__init__()
         self.app = app
         self.settings = settings
-        theme.apply(app, settings.theme)
+        motion.set_level(settings.motion)
+        theme.apply(app, settings.theme, settings.eye_comfort)
         self.runner = CheckRunner(db_path, settings, parent=self)
         self.store = Store(db_path, settings, self.runner, parent=self)
         self.window = MainWindow(self.store)
@@ -134,6 +135,7 @@ class Controller(QObject):
         self.runner.statusChanged.connect(self._on_status)
         self.store.settingsChanged.connect(self.apply_settings)
         self.store.themeChanged.connect(self.set_theme)
+        self.store.prefsChanged.connect(self.save_prefs)
         self.window.testDesktopRequested.connect(self.test_desktop_alert)
         if self.tray is not None:
             self.tray.openRequested.connect(self.window.bring_to_front)
@@ -179,14 +181,18 @@ class Controller(QObject):
         self.store.changed.emit()
 
     def set_theme(self, name: str) -> None:
-        theme.apply(self.app, name)
+        theme.apply(self.app, name, self.settings.eye_comfort)
         if self.settings.theme != name:
             self.settings.theme = name
-            try:
-                config.save_settings(self.settings)
-            except OSError:
-                log.exception("could not save the settings")
+            self.save_prefs()
         self.window.apply_theme()
+
+    def save_prefs(self) -> None:
+        motion.set_level(self.settings.motion)
+        try:
+            config.save_settings(self.settings)
+        except OSError:
+            log.exception("could not save the settings")
 
     def test_desktop_alert(self) -> None:
         title = "FlightWatch test alert"
@@ -261,6 +267,9 @@ def run_debug_check(app: QApplication, settings: config.Settings, fixture: Path 
     if problem:
         _say(f"debug check: real checks would fail, the HTTP client cannot start: {problem}")
         return 3
+    if not changelog.load():  # the "What's new" card would stay silent for ever
+        _say("debug check: CHANGELOG.md is missing from this build")
+        return 4
     with tempfile.TemporaryDirectory(prefix="flightwatch-debug-") as tmp:
         path = Path(tmp) / "debug.db"
         conn = db.connect(path)

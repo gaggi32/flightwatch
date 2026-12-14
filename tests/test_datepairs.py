@@ -66,3 +66,10 @@ def test_label() -> None:
     )
     assert datepairs.label(date(2027, 7, 3), date(2027, 7, 4)).endswith("1 night")
     assert datepairs.label(date(2027, 7, 3), None) == "Sat 3 Jul 2027"
+
+
+def test_short_label() -> None:
+    assert datepairs.short_label(date(2027, 2, 27), date(2027, 3, 20)) == (
+        "27 Feb → 20 Mar 2027 · 21 nights"
+    )
+    assert datepairs.short_label(date(2027, 2, 27), None) == "27 Feb 2027"

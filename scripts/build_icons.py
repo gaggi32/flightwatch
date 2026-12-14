@@ -27,7 +27,6 @@ from PySide6.QtGui import (
     QColor,
     QGuiApplication,
     QImage,
-    QLinearGradient,
     QPainter,
     QPainterPath,
     QPen,
@@ -35,10 +34,9 @@ from PySide6.QtGui import (
 
 OUT = Path(__file__).resolve().parents[1] / "src" / "flightwatch" / "resources"
 
-TEAL_LIGHT = QColor("#2dd4bf")
-TEAL_DARK = QColor("#0f766e")
-PLANE = QColor("#ffffff")
-FOLD = QColor("#99f6e4")
+GROUND = QColor("#2a6a78")  # the app's accent (ui/theme.py), flat
+PLANE = QColor("#fffefb")
+FOLD = QColor("#b9d3d8")
 
 ICO_SIZES = (16, 24, 32, 48, 64, 128, 256)
 # ICNS chunk type -> pixel size (PNG payloads, macOS 10.7+).
@@ -58,18 +56,15 @@ ICNS_TYPES = (
 
 
 def draw(size: int) -> QImage:
-    """A teal rounded square with a white paper plane, on a 64-unit grid."""
+    """A petrol rounded square with a white paper plane, on a 64-unit grid."""
     image = QImage(size, size, QImage.Format.Format_ARGB32_Premultiplied)
     image.fill(Qt.GlobalColor.transparent)
     p = QPainter(image)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.scale(size / 64, size / 64)
 
-    gradient = QLinearGradient(QPointF(0, 0), QPointF(64, 64))
-    gradient.setColorAt(0, TEAL_LIGHT)
-    gradient.setColorAt(1, TEAL_DARK)
     p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(gradient)
+    p.setBrush(GROUND)
     p.drawRoundedRect(QRectF(0, 0, 64, 64), 14, 14)
 
     # Paper plane pointing up-right: body, then the darker folded wing.
@@ -88,7 +83,7 @@ def draw(size: int) -> QImage:
     p.drawPath(wing)
 
     if size >= 32:  # the crease line only reads at larger sizes
-        p.setPen(QPen(TEAL_DARK, 0.8))
+        p.setPen(QPen(GROUND, 0.8))
         p.drawLine(QPointF(31, 38), QPointF(50.5, 15))
     p.end()
     return image

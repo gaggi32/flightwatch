@@ -63,21 +63,26 @@ Deduplicate: same rule + same date pair + same price never alerts twice.
 - Alert history screen.
 
 ## 7. UI (PySide6)
-Look: modern, calm, dark theme by default with a light theme toggle; rounded
-cards, 8px spacing grid, one accent colour (teal), Inter or system font,
-clear hierarchy. Must look polished, not like a default Qt form.
+Look: the family look of the sibling apps: warm paper and ink, hairlines, flat
+surfaces (no gradients, glass or shadows), one accent colour (petrol), IBM Plex
+Sans (bundled), 8px spacing grid, clear hierarchy. Dark theme by default with a
+light theme toggle; both have an "eye comfort" variant. Things move with one
+easing (pages slide, highlights and cards glide, numbers count) and the Motion
+setting makes that calm or off. Every screen works from 960x640 up.
 Respect Windows/macOS high-DPI scaling.
 
 Main window, left sidebar navigation:
 - Dashboard
   - Cards per watch: route, best current price (large), change since last
     check (green/red arrow), Google price level badge, next check countdown,
-    sparkline of the last 30 checks, "Open in Google Flights" button.
+    sparkline of the last 30 checks, "Open in Google Flights" button. Drawn as
+    a boarding pass with the price on the stub; sortable.
   - Top bar: searches used / budget with a progress bar, days until reset,
     global pause/resume.
 - Watch detail
   - Full price history chart (pyqtgraph) per date pair, target line drawn,
-    typical price range as a shaded band, hover tooltip with details.
+    typical price range as a shaded band, hover tooltip with details. The
+    pairs stand above it with their latest prices; "All dates" draws them all.
   - Table of recent checks, sortable, export to CSV.
 - Add / edit watch dialog (step layout)
   1. Route: airport autocomplete from a bundled IATA list, multiple
@@ -87,10 +92,12 @@ Main window, left sidebar navigation:
   3. Travellers, cabin, max stops, currency.
   4. Alert rules with sensible defaults.
   Show the estimated check interval live as the user adds date pairs.
-- Alerts: history list with filters.
+- Alerts: history list by day with filters; the sidebar counts unseen alerts.
+- What's new: after an update the dashboard shows the changelog since the
+  version last seen, once.
 - Settings: SerpApi key (masked, "Test key" button), plan size and billing
-  day, minimum interval, quiet hours, ntfy topic/server, theme, start with
-  system, minimise to tray on close. The UI is English only (no language
+  day, minimum interval, quiet hours, ntfy topic/server, theme, eye comfort,
+  motion, start with system, minimise to tray on close. The UI is English only (no language
   setting).
 - First-run wizard: welcome, get a SerpApi key link, paste key, test it,
   optional ntfy setup, create first watch.

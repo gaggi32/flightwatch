@@ -23,6 +23,7 @@ class Store(QObject):
     changed = Signal()  # watches, checks or alerts changed
     settingsChanged = Signal(object)  # Settings, after the user saved them
     themeChanged = Signal(str)
+    prefsChanged = Signal()  # a small choice (order, motion...) that is saved at once
 
     def __init__(
         self,
@@ -103,6 +104,27 @@ class Store(QObject):
         ).fetchone()
         return row[0] if row else None
 
+    def pair_prices(self, watch: db.Watch) -> list[summary.PairPrice]:
+        return summary.pair_prices(self.conn, watch)
+
+    def newest_alert_id(self) -> int:
+        return db.newest_alert_id(self.conn)
+
+    def unseen_alerts(self) -> int:
+        """Alerts since the user last looked at the Alerts page."""
+        seen, newest = self.settings.alerts_seen_id, self.newest_alert_id()
+        if seen < 0 or newest < seen:
+            # First run with this setting, or the newest alerts went with a deleted
+            # watch (SQLite then hands out their ids again): start from here.
+            self.update_prefs(alerts_seen_id=newest)
+            return 0
+        return db.alerts_since(self.conn, seen)
+
+    def mark_alerts_seen(self) -> None:
+        newest = self.newest_alert_id()
+        if newest != self.settings.alerts_seen_id:
+            self.update_prefs(alerts_seen_id=newest)
+
     def estimate(self, new_pairs: int, exclude_watch_id: int | None) -> summary.IntervalEstimate:
         ledger = scheduler.BudgetLedger(
             self.conn, self.settings.monthly_budget, self.settings.billing_day, self.clock
@@ -120,6 +142,14 @@ class Store(QObject):
         return self.runner.check_now_cost(watch_id)
 
     # --- writes -----------------------------------------------------------------
+
+    def update_prefs(self, **changes: object) -> None:
+        """Change settings that apply at once and have no "Save changes" step."""
+        for name, value in changes.items():
+            if not hasattr(self.settings, name):
+                raise AttributeError(f"unknown setting {name}")
+            setattr(self.settings, name, value)
+        self.prefsChanged.emit()
 
     def save_watch(self, watch: db.Watch) -> db.Watch:
         if watch.id is None:
