@@ -6,6 +6,8 @@ All notable changes to FlightWatch are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-14
+
 ### Added
 - FlightWatch tells you when a new version is out: a notice on the dashboard
   and one desktop message, with a button that opens the download page. It asks
@@ -102,7 +104,8 @@ The first stable release.
 - The SerpApi key is kept in the system keyring and never written to a file,
   including the app's log.
 
-[Unreleased]: https://github.com/michi-121/flightwatch/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/michi-121/flightwatch/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/michi-121/flightwatch/releases/tag/v1.2.0
 [1.1.0]: https://github.com/michi-121/flightwatch/releases/tag/v1.1.0
 [1.0.3]: https://github.com/michi-121/flightwatch/releases/tag/v1.0.3
 [1.0.2]: https://github.com/michi-121/flightwatch/releases/tag/v1.0.2
