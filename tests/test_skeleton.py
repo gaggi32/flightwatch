@@ -39,6 +39,8 @@ MODULES = [
     "flightwatch.datepairs",
     "flightwatch.summary",
     "flightwatch.changelog",
+    "flightwatch.updates",
+    "flightwatch.ui.updater",
     "flightwatch.ui.motion",
     "flightwatch.ui.whats_new",
     "flightwatch.resources",
@@ -58,6 +60,7 @@ QT_FREE_MODULES = [
     "flightwatch.datepairs",
     "flightwatch.summary",
     "flightwatch.changelog",
+    "flightwatch.updates",
 ]
 
 

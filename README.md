@@ -36,6 +36,7 @@ prices](docs/screenshots/dashboard.png)
 - Dark and light theme, each with a warmer "eye comfort" variant; animations
   can be calmed or switched off
 - First-run setup wizard, runs from the system tray
+- A notice when a new version is out (can be switched off)
 
 ## Screens
 - **Dashboard** (above): searches left and how often each date pair is checked
@@ -58,7 +59,7 @@ prices](docs/screenshots/dashboard.png)
   ![Alerts grouped by day, with filters](docs/screenshots/alerts.png)
 - **Settings**: theme, eye comfort and motion, SerpApi key (with a free "Test
   key" check), budget, quiet hours, ntfy, start with the system, keep running
-  in the tray.
+  in the tray, notices about new versions.
 
   ![Settings: look, SerpApi key and search budget](docs/screenshots/settings.png)
 
@@ -118,6 +119,15 @@ The builds are not code-signed, so your system warns the first time:
   older systems `libfuse2`) and the usual Qt desktop libraries
   (`libxcb-cursor0`, `libegl1`). Without FUSE, start it with
   `--appimage-extract-and-run`.
+
+### Updates
+FlightWatch asks GitHub once a day whether a newer version is out and then
+shows a notice on the dashboard and one desktop message. "Download" opens the
+release page in your browser; quit FlightWatch from the tray and install the
+new version over the old one. Nothing is downloaded or installed by itself.
+Switch it off under Settings > "Tell me about new versions"; "Check now" below
+it works either way. Versions up to 1.1.0 do not have this yet, so look at the
+[Releases](../../releases) page once yourself.
 
 ## Run from source
 Requires Python 3.12.
@@ -188,7 +198,7 @@ telemetry. Your data stays on your computer:
   Manager, macOS Keychain, Secret Service on Linux), never in a plain file,
   and is never written to the log.
 
-The app sends requests to two places only:
+The app sends requests to three places only:
 
 - **SerpApi**, for each price check and for "Test key": the airports,
   dates, number of travellers, cabin, stops and currency of the search, with
@@ -197,6 +207,10 @@ The app sends requests to two places only:
   the Google Flights link. On the public ntfy.sh server anyone who knows
   your topic name can read these messages, so pick a hard-to-guess topic or
   use your own server.
+- **GitHub**, once a day unless you switch it off in Settings: it asks for the
+  latest FlightWatch release. The request contains nothing about you or your
+  watches; like any website, GitHub sees your IP address. See
+  [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-privacy-statement).
 
 Links you click (Google Flights, SerpApi, ntfy help) open in your browser.
 

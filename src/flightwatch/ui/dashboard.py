@@ -423,6 +423,11 @@ class DashboardPage(QWidget):
         self.banner = Banner()
         self.banner.actionClicked.connect(self.openSettings)
         self.banner_fold = Fold(self.banner)
+        self.update_banner = Banner()
+        self.update_banner.actionClicked.connect(store.updates.open_page)
+        self.update_banner.dismissed.connect(store.updates.skip)
+        self.update_fold = Fold(self.update_banner)
+        store.updates.changed.connect(self._show_update)
         self.whats_new = WhatsNewCard()
         self.whats_new.dismissed.connect(self._dismiss_whats_new)
         self.whats_new_fold = Fold(self.whats_new)
@@ -464,6 +469,7 @@ class DashboardPage(QWidget):
         head.addWidget(self.add_button, 0, Qt.AlignmentFlag.AlignVCenter)
         layout.addLayout(head)
         layout.addWidget(self.banner_fold)
+        layout.addWidget(self.update_fold)
         layout.addWidget(self.whats_new_fold)
         layout.addWidget(self.budget)
         self.list_head = QWidget()
@@ -516,6 +522,7 @@ class DashboardPage(QWidget):
             self.banner_fold.set_open(True)
         else:
             self.banner_fold.set_open(False)
+        self._show_update()
 
         cards: list[WatchCard] = []
         seen: set[int] = set()
@@ -542,6 +549,18 @@ class DashboardPage(QWidget):
         self.list_head.setVisible(bool(cards))
         self.sort_button.setVisible(len(cards) > 1)
         self.empty.setVisible(not cards)
+
+    def _show_update(self) -> None:
+        release = self.store.updates.notice()
+        if release is not None:  # else keep the text while the notice folds away
+            self.update_banner.show_message(
+                f"FlightWatch {release.version} is out. You have {self.store.updates.running}. "
+                "Installing it keeps your watches and settings.",
+                "info",
+                "Download",
+                "Skip this version",
+            )
+        self.update_fold.set_open(release is not None)
 
     def show_whats_new(self, entries: list[changelog.Entry]) -> None:
         self.whats_new.set_entries(entries)

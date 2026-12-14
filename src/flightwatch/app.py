@@ -136,6 +136,7 @@ class Controller(QObject):
         self.store.settingsChanged.connect(self.apply_settings)
         self.store.themeChanged.connect(self.set_theme)
         self.store.prefsChanged.connect(self.save_prefs)
+        self.store.updates.ticked.connect(self.announce_update)
         self.window.testDesktopRequested.connect(self.test_desktop_alert)
         if self.tray is not None:
             self.tray.openRequested.connect(self.window.bring_to_front)
@@ -158,6 +159,7 @@ class Controller(QObject):
             if not self.settings.first_run_done:
                 QTimer.singleShot(WIZARD_DELAY_MS, self.window.show_wizard)
         self.runner.start()
+        self.store.updates.start()
 
     def apply_settings(self, new: config.Settings) -> None:
         """The user saved settings (or finished the wizard): save and apply everywhere."""
@@ -178,6 +180,8 @@ class Controller(QObject):
         if new.theme != theme.current().name:
             self.set_theme(new.theme)
         self.runner.update_settings(new)
+        if new.check_updates and not old.check_updates:
+            self.store.updates.tick()
         self.store.changed.emit()
 
     def set_theme(self, name: str) -> None:
@@ -201,6 +205,23 @@ class Controller(QObject):
             self.tray.show_alert(title, message)
         else:
             log.info("test alert (no tray available): %s", message)
+
+    def announce_update(self) -> None:
+        """One toast per new version, as the window is often closed; not in quiet hours."""
+        release = self.store.updates.notice()
+        if release is None or self.tray is None or self.settings.update_told == release.version:
+            return
+        s = self.settings
+        if s.quiet_hours_enabled and scheduler.in_quiet_hours(
+            self.store.now(), s.quiet_start_time, s.quiet_end_time
+        ):
+            return  # the next hourly tick tries again
+        if not self.window.isActiveWindow():  # else the dashboard says it
+            self.tray.show_alert(
+                f"FlightWatch {release.version} is out",
+                "Click to open FlightWatch, where you can download it.",
+            )
+        self.store.update_prefs(update_told=release.version)
 
     def check_all_now(self) -> None:
         cost = self.runner.check_now()

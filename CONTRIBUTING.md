@@ -112,6 +112,11 @@ release tag.
 6. Download one installer, check it (`sha256sum -c <file>.sha256`, on macOS
    `shasum -a 256 -c ...`), install it and start the app.
 
+Installed apps announce the release to their users within about a day, each
+once the installer for its system is attached. Pre-releases are not announced.
+The installer names (`updates.INSTALLERS`) and the repository name
+(`updates.REPO`) are what they look for, so do not change them lightly.
+
 To try the installers without releasing anything, run the workflow by hand
 (Actions > Release > Run workflow, or `gh workflow run release.yml -f tag=v1.2.0-test`).
 The installers are then kept as workflow artifacts on that run.

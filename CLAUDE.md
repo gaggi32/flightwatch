@@ -37,10 +37,12 @@ src/flightwatch/
   datepairs.py       date pair validation and generation (no Qt)
   summary.py         read models + formatting for the screens (no Qt)
   changelog.py       CHANGELOG.md as data for the "What's new" card (no Qt)
+  updates.py         asks GitHub for the latest release (no Qt)
   ui/                one file per screen (dashboard, watch_detail, watch_dialog,
                      alerts_view, settings_view, wizard, sidebar, main_window),
                      plus theme.py, icons.py, widgets.py, motion.py (all animation),
-                     whats_new.py, store.py, tasks.py, tray.py
+                     whats_new.py, store.py, tasks.py, tray.py,
+                     updater.py (when to check for a new version)
   resources/         theme.qss (@tokens filled by ui/theme.py), airports.json,
                      fonts/ (IBM Plex Sans + licence)
 scripts/             build_airports.py (regenerates resources/airports.json),

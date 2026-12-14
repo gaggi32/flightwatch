@@ -6,6 +6,15 @@ All notable changes to FlightWatch are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- FlightWatch tells you when a new version is out: a notice on the dashboard
+  and one desktop message, with a button that opens the download page. It asks
+  GitHub once a day and sends nothing about you. You can switch this off in
+  Settings, where "Check now" also shows which version you have.
+
+### Changed
+- Notices on the dashboard use their full width.
+
 ## [1.1.0] - 2026-12-14
 
 ### Added

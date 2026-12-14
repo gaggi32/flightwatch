@@ -107,6 +107,9 @@ class Settings:
     paused: bool = False
     first_run_done: bool = False  # the first-run wizard was shown (or closed)
     last_seen_version: str = ""  # whose "What's new" card was read ("" before 1.1)
+    check_updates: bool = True  # ask GitHub once a day whether a newer version is out
+    update_skipped: str = ""  # the version the user does not want to hear about
+    update_told: str = ""  # the version a desktop toast announced already
     alerts_seen_id: int = -1  # newest alert the user has seen (-1: not set yet)
 
     def __post_init__(self) -> None:

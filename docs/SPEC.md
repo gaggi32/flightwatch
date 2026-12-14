@@ -95,9 +95,15 @@ Main window, left sidebar navigation:
 - Alerts: history list by day with filters; the sidebar counts unseen alerts.
 - What's new: after an update the dashboard shows the changelog since the
   version last seen, once.
+- Update notice: once a day (setting, on by default) the app asks GitHub for the
+  latest release. If it is newer and has an installer for this system, the
+  dashboard shows a notice with "Download" (opens the release page) and "Skip
+  this version", and the tray shows one toast per version, not in quiet hours.
+  The app never downloads or installs anything itself.
 - Settings: SerpApi key (masked, "Test key" button), plan size and billing
   day, minimum interval, quiet hours, ntfy topic/server, theme, eye comfort,
-  motion, start with system, minimise to tray on close. The UI is English only (no language
+  motion, start with system, minimise to tray on close, update notice and
+  "Check now". The UI is English only (no language
   setting).
 - First-run wizard: welcome, get a SerpApi key link, paste key, test it,
   optional ntfy setup, create first watch.
@@ -133,7 +139,7 @@ Workflows in .github/workflows:
 ## 10. Repo extras
 README.md with screenshots, features, install, "get a SerpApi key", ntfy
 setup, build from source, privacy note (data stays local; requests go to
-SerpApi and optionally ntfy). LICENSE (MIT). CONTRIBUTING.md, CHANGELOG.md,
+SerpApi, optionally ntfy, and GitHub for the update notice). LICENSE (MIT). CONTRIBUTING.md, CHANGELOG.md,
 .gitignore for Python/PyInstaller, issue templates, pyproject.toml with
 dependencies and a `flightwatch` script entry.
 

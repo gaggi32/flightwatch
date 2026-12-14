@@ -234,6 +234,17 @@ class SettingsPage(QWidget):
             self.tray_toggle,
             "Closing the window leaves FlightWatch in the tray, still checking.",
         )
+        self.updates_toggle = Toggle()
+        app_group.add(
+            "Tell me about new versions",
+            self.updates_toggle,
+            "Asks GitHub once a day. Nothing about you or your watches is sent.",
+        )
+        self.update_result = label("", "hint", wrap=True)
+        self.update_button = button("Check now", None, "refresh")
+        app_group.add(
+            f"FlightWatch {store.updates.running}", self.update_button, self.update_result
+        )
 
         # footer
         self.dirty_label = label("", "hint")
@@ -271,6 +282,8 @@ class SettingsPage(QWidget):
         self.test_desktop.clicked.connect(self.testDesktopRequested)
         self.save_button.clicked.connect(self.save)
         self.discard_button.clicked.connect(self.load)
+        self.update_button.clicked.connect(self._on_update_button)
+        store.updates.changed.connect(self._show_update)
         self.theme_switch.changed.connect(self._on_theme)
         self.eye_toggle.toggled.connect(self._on_eye_comfort)
         self.motion_switch.changed.connect(self._on_motion)
@@ -280,7 +293,7 @@ class SettingsPage(QWidget):
             spin.valueChanged.connect(self._mark)
         for t in (self.quiet_start, self.quiet_end):
             t.timeChanged.connect(self._mark)
-        for tog in (self.quiet_toggle, self.autostart, self.tray_toggle):
+        for tog in (self.quiet_toggle, self.autostart, self.tray_toggle, self.updates_toggle):
             tog.toggled.connect(self._mark)
         self.currency.currentTextChanged.connect(self._mark)
         self.load()
@@ -308,6 +321,8 @@ class SettingsPage(QWidget):
         self.currency.setCurrentText(s.default_currency)
         self.autostart.setChecked(s.start_with_system)
         self.tray_toggle.setChecked(s.minimize_to_tray)
+        self.updates_toggle.setChecked(s.check_updates)
+        self._show_update()
         self.key_result.setText(
             "Saved in the system keyring." if self._stored_key else "No key saved yet."
         )
@@ -333,6 +348,7 @@ class SettingsPage(QWidget):
             default_currency=(self.currency.currentText().strip().upper() or "CHF")[:3],
             start_with_system=self.autostart.isChecked(),
             minimize_to_tray=self.tray_toggle.isChecked(),
+            check_updates=self.updates_toggle.isChecked(),
         )
 
     def is_dirty(self) -> bool:
@@ -437,6 +453,35 @@ class SettingsPage(QWidget):
             self._show_result(self.ntfy_result, str(exc) or "Sending failed.", error=True)
 
         tasks.run(lambda: alerts.send_test_ntfy(settings), done, failed)
+
+    def _on_update_button(self) -> None:
+        updates = self.store.updates
+        if updates.release is not None:
+            updates.open_page()
+        else:
+            updates.check()
+
+    def _show_update(self) -> None:
+        updates = self.store.updates
+        release = updates.release
+        if not updates.possible:
+            text = "Running from source, so there is no version to compare."
+        elif updates.busy:
+            text = "Checking…"
+        elif updates.error:
+            text = updates.error
+        elif release is not None:
+            text = f"{release.version} is out. Installing it keeps your watches and settings."
+        elif updates.checked_at is not None:
+            text = "This is the newest version."
+        else:
+            text = "Not checked since the last start."
+        self._show_result(self.update_result, text, error=bool(updates.error))
+        theme.set_prop(self.update_result, "tone", "good" if release else None)
+        self.update_button.setEnabled(updates.possible and not updates.busy)
+        self.update_button.setText(f"Download {release.version}" if release else "Check now")
+        self.update_button.setProperty("iconName", "download" if release else "refresh")
+        refresh_icon(self.update_button)
 
     def _show_result(self, widget: QLabel, text: str, *, error: bool) -> None:
         widget.setText(text)

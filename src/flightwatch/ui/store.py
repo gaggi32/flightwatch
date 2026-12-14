@@ -17,6 +17,7 @@ from PySide6.QtCore import QObject, Signal
 from flightwatch import db, scheduler, summary
 from flightwatch.background import CheckRunner
 from flightwatch.config import Settings
+from flightwatch.ui.updater import Updater
 
 
 class Store(QObject):
@@ -41,10 +42,12 @@ class Store(QObject):
         self.clock = clock
         self.conn = db.connect(db_path)
         self.closed = False
+        self.updates = Updater(self)
         runner.batchFinished.connect(self._on_batch)
 
     def close(self) -> None:
         self.closed = True
+        self.updates.stop()
         self.conn.close()
 
     def _on_batch(self, _outcome: object) -> None:

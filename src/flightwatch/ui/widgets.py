@@ -1025,26 +1025,31 @@ class Fold(QWidget):
 
 
 class Banner(QFrame):
-    """A one-line notice with an optional action button."""
+    """A one-line notice with an optional action button and one to wave it away."""
 
     actionClicked = Signal()
+    dismissed = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("banner")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.text = label(wrap=True)
-        self.action = button("", "ghost")
+        self.action = button("")
         self.action.clicked.connect(self.actionClicked)
-        layout = hbox(self.text, None, self.action, margins=SPACE + 4)
+        self.dismiss = button("", "ghost")
+        self.dismiss.clicked.connect(self.dismissed)
+        layout = hbox(self.text, self.dismiss, self.action, margins=SPACE + 4)
         layout.setStretch(0, 1)
         self.setLayout(layout)
         self.hide()
 
-    def show_message(self, text: str, tone: str = "", action: str = "") -> None:
+    def show_message(self, text: str, tone: str = "", action: str = "", dismiss: str = "") -> None:
         self.text.setText(text)
         self.action.setText(action)
         self.action.setVisible(bool(action))
+        self.dismiss.setText(dismiss)
+        self.dismiss.setVisible(bool(dismiss))
         theme.set_prop(self, "tone", tone)
         self.setVisible(bool(text))
 
