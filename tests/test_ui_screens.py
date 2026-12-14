@@ -219,6 +219,28 @@ def test_chart_hover_shows_the_nearest_check(qtbot: QtBot, ui_store: Any) -> Non
     assert "CHF 880" in chart._tip.textItem.toHtml()
 
 
+@pytest.mark.parametrize("width", [1000, 620])
+def test_chart_tooltip_stays_inside_the_plot(qtbot: QtBot, ui_store: Any, width: int) -> None:
+    """High, low, first and last points: the box is never clipped by the plot's edge."""
+    watch = seed_watch(ui_store, prices=(900, 1400, 880, 1600, 1600))
+    page = WatchDetailPage(ui_store)
+    qtbot.addWidget(page)
+    page.resize(width, 900)
+    page.show()
+    page.show_watch(watch.id)
+    qtbot.waitExposed(page)
+    chart = page.chart
+    vb = chart.getPlotItem().vb
+    qtbot.wait(50)  # the axis sizes settle after the first paint
+    assert len(chart._points) == 5
+    for x, y, _ in chart._points:
+        chart._on_mouse(vb.mapViewToScene(QPointF(x, y)))
+        qtbot.wait(50)  # pyqtgraph rescales the box when it repaints
+        tip = chart._tip.textItem
+        box = tip.mapRectToScene(tip.boundingRect())
+        assert vb.sceneBoundingRect().contains(box), (x, y, box, vb.sceneBoundingRect())
+
+
 # --- alerts --------------------------------------------------------------------------------
 
 

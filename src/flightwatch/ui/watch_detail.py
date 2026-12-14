@@ -182,6 +182,10 @@ class DayAxis(pg.DateAxisItem):
         return out
 
 
+TIP_GAP = 12  # px between the hovered point and its tooltip
+TIP_MARGIN = 4  # px kept free between the tooltip and the plot's edge
+
+
 class PriceChart(pg.PlotWidget):
     """Price history with target line, typical band and a hover tooltip."""
 
@@ -341,11 +345,30 @@ class PriceChart(pg.PlotWidget):
         self._cursor.setPos(x)
         self._dot.setData([x], [y])
         self._tip.setHtml(html)
-        right_half = (x - view[0][0]) / x_span > 0.6
-        self._tip.setAnchor((1, 1) if right_half else (0, 1))
-        self._tip.setPos(x, y)
+        self._place_tip(x, y)
         for extra in (self._cursor, self._dot, self._tip):
             extra.show()
+
+    def _place_tip(self, x: float, y: float) -> None:
+        """Put the tooltip beside the point, moved as needed to stay inside the plot.
+
+        The plot clips its items, so a box that always sat above its point lost
+        its first lines whenever the price was near the top.
+        """
+        vb = self.getPlotItem().vb
+        area = vb.sceneBoundingRect()
+        point = vb.mapViewToScene(QPointF(x, y))
+        size = self._tip.textItem.boundingRect()
+        left = point.x() + TIP_GAP
+        if left + size.width() > area.right() - TIP_MARGIN:
+            left = point.x() - TIP_GAP - size.width()
+        left = max(left, area.left() + TIP_MARGIN)
+        top = min(point.y() - size.height(), area.bottom() - TIP_MARGIN - size.height())
+        top = max(top, area.top() + TIP_MARGIN)
+        # TextItem is placed by its anchor: the spot in the box (as a fraction of
+        # its size, may lie outside 0-1) that sits on the data point.
+        self._tip.setAnchor(((point.x() - left) / size.width(), (point.y() - top) / size.height()))
+        self._tip.setPos(x, y)
 
 
 # --- page -----------------------------------------------------------------------------
