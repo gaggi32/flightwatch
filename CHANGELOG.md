@@ -6,6 +6,8 @@ All notable changes to FlightWatch are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-14
+
 ### Fixed
 - The price chart's hover box is no longer cut off when the price is near the
   top of the chart; it now always stays inside the plot.
